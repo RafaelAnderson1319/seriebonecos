@@ -1,0 +1,222 @@
+{
+  "library_name": "stickman-3d-explainer-library",
+  "version": "1.0.0",
+  "style_archetype": "2.5D/3D Stylized Stickman-Capsule Science & Psychology Explainer Shorts",
+  "reference_videos": [
+    {
+      "id": "video1_target_fixation",
+      "file": "videoplayback_(3).mp4",
+      "title": "Target Fixation (The Lonely Tree)",
+      "duration_sec": 59.477,
+      "fps": 30,
+      "resolution_source": "360x640",
+      "target_resolution": "1080x1920",
+      "word_count": 197,
+      "wpm": 198,
+      "audio_mean_db": -17.0,
+      "audio_max_db": -2.0,
+      "silences_count": 0,
+      "signature_techniques": ["TRN-03 Pupil-Portal Iris", "TRN-05 Wiper-Wipe", "VFX-03 Lighthouse Beams", "VFX-05 Anime Rage + God-Rays", "EXP-15 Eye Reflection Trance"]
+    },
+    {
+      "id": "video2_rollercoaster_loop",
+      "file": "videoplayback_(4).mp4",
+      "title": "Clothoid Roller Coaster Loop",
+      "duration_sec": 63.211,
+      "fps": 30,
+      "resolution_source": "360x640",
+      "target_resolution": "1080x1920",
+      "word_count": 224,
+      "wpm": 212,
+      "audio_mean_db": -16.8,
+      "audio_max_db": -2.1,
+      "silences_count": 0,
+      "signature_techniques": ["TRN-06 Cutaway Analogy", "VFX-02 Energy Track Highlight", "CAM-10 Slow-Mo Apex", "ACT-06 4th-Wall Shrug", "ACT-15 180-deg Smirk Reveal", "VFX-01 Mushroom Cloud"]
+    },
+    {
+      "id": "video3_railroad_gaps",
+      "file": "videoplayback_(5).mp4",
+      "title": "Railroad Thermal Expansion Gaps",
+      "duration_sec": 65.216,
+      "fps": 30,
+      "resolution_source": "360x640",
+      "target_resolution": "1080x1920",
+      "word_count": 226,
+      "wpm": 208,
+      "audio_mean_db": -16.8,
+      "audio_max_db": -2.2,
+      "silences_count": 0,
+      "signature_techniques": ["TRN-04 Hyper-Speed FPV Fly-Through", "VFX-04 Thermal Heatmap Shader", "EXP-13 Purple Face + Ear Steam", "ACT-09 Hat-Pop Panic", "Character Voice Dialogue + Lip-Sync", "VFX-01 Mushroom Cloud"]
+    }
+  ],
+  "production_specs": {
+    "aspect_ratio": "9:16",
+    "target_resolution": [1080, 1920],
+    "fps": 30,
+    "target_duration_sec": [58, 65],
+    "narration_wpm_range": [195, 215],
+    "audio_loudness_target_db": -17.0,
+    "audio_peak_db": -2.0,
+    "allow_dead_silence": false,
+    "primary_transition": "TRN-01 (0.25s-0.35s Cross-Dissolve over continuous 3D camera motion)"
+  },
+  "character_rig": {
+    "id": "CHAR-BASE",
+    "head_ratio_of_height": [0.34, 0.38],
+    "head_aspect_wh": 1.05,
+    "head_fill_hex": "#F7F8FA",
+    "head_shadow_hex": "#D8DADF",
+    "outline_hex": "#1A1A1E",
+    "outline_thickness_pct_of_head": [4, 6],
+    "torso_shape": "rounded_capsule_bean",
+    "torso_width_vs_head": [0.65, 0.75],
+    "limbs_style": "black_rubber_hose_stick_ik",
+    "limbs_hex": "#18181C",
+    "limbs_thickness_pct_of_head": [5, 7],
+    "accessories_style": "3D stylized PBR-lite meshes with specular highlights (hats, tools, props)",
+    "blink_duration_frames_30fps": [3, 4],
+    "eyelid_mask_slide_frames_30fps": [3, 6],
+    "lipsync_states": ["closed", "semi_open", "open_O", "gritted_teeth"],
+    "secondary_motion_delay_frames": [2, 4]
+  },
+  "expressions": [
+    { "id": "EXP-01", "name": "Focused / Determined", "eyes": "half_masked_ovals", "brows": "angled_in_soft", "mouth": "firm_line" },
+    { "id": "EXP-02", "name": "Neutral / Observing", "eyes": "vertical_black_ovals", "brows": "relaxed_arc", "mouth": "subtle_line" },
+    { "id": "EXP-03", "name": "Deadpan / Tired", "eyes": "horizontal_eyelid_cut_50pct", "brows": "flat_or_drooped", "mouth": "short_dash" },
+    { "id": "EXP-04", "name": "Happy / Proud", "eyes": "happy_arcs_or_bright_ovals", "brows": "high_arced", "mouth": "wide_D_smile" },
+    { "id": "EXP-05", "name": "Shocked / Wide-Eyed", "eyes": "large_white_circles_tiny_pupils", "brows": "very_high", "mouth": "open_O_or_wavy" },
+    { "id": "EXP-06", "name": "Panic + Anime Sweat Drop", "eyes": "concentric_wide_circles", "brows": "worried_slanted", "mouth": "open_O_or_squiggle", "overlay": "blue_sweat_drop_#7FD4FF" },
+    { "id": "EXP-07", "name": "Villain / Smug Evil", "eyes": "sharp_narrowed", "brows": "steep_V", "mouth": "wide_toothy_grin" },
+    { "id": "EXP-08", "name": "Smug / Victorious / Shades", "eyes": "half_lidded_or_wink_or_sunglasses", "brows": "asymmetric_raised", "mouth": "smirk_or_big_grin" },
+    { "id": "EXP-09", "name": "Physical Effort / Bracing", "eyes": "tight_chevrons_>_<", "brows": "pressed_down", "mouth": "clenched_teeth" },
+    { "id": "EXP-10", "name": "Angry", "eyes": "brow_clipped_ovals", "brows": "heavy_V", "mouth": "frown_arc_or_grit" },
+    { "id": "EXP-11", "name": "Anime Boss Rage", "eyes": "glowing_neon_red_#FF1E1E_bloom", "brows": "shadowed_V", "mouth": "rigid_frown", "overlay": "red_black_lightning_aura_levitating_debris" },
+    { "id": "EXP-12", "name": "Manic / Unhinged Idea", "eyes": "asymmetric_one_huge_one_squint", "brows": "wild_asymmetric", "mouth": "crooked_toothy_grin" },
+    { "id": "EXP-13", "name": "Purple Face + Ear Steam", "eyes": "angry_narrowed", "brows": "heavy_V", "mouth": "gritted_to_screaming_O", "overlay": "rising_purple_gradient_#8B2FC9_plus_twin_steam_puffs" },
+    { "id": "EXP-14", "name": "Shouting / Dialogue Lip-Sync", "eyes": "intense_open", "brows": "angled_in", "mouth": "3_state_syllable_lipsync" },
+    { "id": "EXP-15", "name": "Hypnotized / Eye Reflection", "eyes": "dilated_with_reflected_object_texture", "brows": "frozen", "mouth": "blank", "overlay": "dark_vignette_warm_face_glow" },
+    { "id": "EXP-16", "name": "Mocking Laugh", "eyes": "high_closed_arcs", "brows": "high", "mouth": "wide_open_laugh" },
+    { "id": "EXP-17", "name": "Sleeping / Snoring", "eyes": "downward_closed_arcs", "brows": "relaxed", "mouth": "pulsing_small_o" },
+    { "id": "EXP-18", "name": "Peeking / Aiming", "eyes": "one_closed_one_open", "brows": "asymmetric", "mouth": "focused_smirk" },
+    { "id": "EXP-19", "name": "Eye Tracking", "eyes": "pupils_panning_to_target", "brows": "following", "mouth": "neutral" },
+    { "id": "EXP-20", "name": "Eureka Confidence", "eyes": "bright_wide_double_blink", "brows": "raised", "mouth": "confident_smile" },
+    { "id": "EXP-21", "name": "Zen Relief", "eyes": "soft_closed_arcs", "brows": "relaxed", "mouth": "gentle_smile" },
+    { "id": "EXP-22", "name": "Silent Despair", "eyes": "tight_horizontal_bars", "brows": "drooped", "mouth": "compressed_line" }
+  ],
+  "color_palettes": {
+    "PAL-01_daylight_classic": ["#2060C0", "#3080E0", "#409030", "#76C92E", "#303040", "#E52B2B", "#F5C518"],
+    "PAL-02_western_canyon": ["#B04828", "#F08030", "#D89048", "#1830A8", "#806060", "#A07060"],
+    "PAL-03_moonlight_night": ["#102060", "#203070", "#E8F0FF", "#FFB830"],
+    "PAL-04_storm_explanation": ["#101020", "#202030", "#303040", "#FF2838", "#FF4520", "#FFF4D6"],
+    "PAL-05_thermal_shader": ["#6B2CF5", "#E028A0", "#FF7828", "#FFF266", "#FFFFFF"],
+    "PAL-06_rage_and_explosion": ["#FF1E1E", "#2A050A", "#FFF8D0", "#FF8C1A", "#5A3828", "#EAEFF5"]
+  },
+  "motion_curves": [
+    { "id": "CRV-01", "name": "Linear Constant", "bezier": [0.0, 0.0, 1.0, 1.0], "use": "Parallel tracking, steady vehicles, hypnotic wheel turn" },
+    { "id": "CRV-02", "name": "Cinematic S-Curve", "bezier": [0.65, 0.0, 0.35, 1.0], "use": "Dolly-in, crane-up, 180 orbit, cross-dissolve flow" },
+    { "id": "CRV-03", "name": "Whip / Snap Out", "bezier": [0.12, 0.9, 0.22, 1.0], "use": "Pull-back scale reveals, mask expansion, panic arms up" },
+    { "id": "CRV-04", "name": "Exponential Suction In", "bezier": [0.7, 0.0, 0.95, 0.35], "use": "Pupil-portal zoom-in, coaster drop acceleration" },
+    { "id": "CRV-05", "name": "Cartoon Overshoot Pop", "bezier": [0.34, 1.56, 0.64, 1.0], "use": "Prop pop-ins, repair snap, head turn 180, character hop" },
+    { "id": "CRV-06", "name": "Slow-Mo Apex Dip", "type": "time_remap_U_curve", "min_speed": 0.3, "use": "Coaster apex upside-down emotional beat" },
+    { "id": "CRV-07", "name": "Anticipation + Whip Strike", "type": "two_phase_back_in_fast_out", "use": "Sledgehammer, anime axe chop, wrench pull" },
+    { "id": "CRV-08", "name": "Step / Constant Hold", "type": "step_1", "use": "Blinks, lip-sync, sudden shock mouth, smear frames, head flip" },
+    { "id": "CRV-09", "name": "Damped Spring Shake", "formula": "A * exp(-k*t) * sin(w*t)", "use": "Crash camera shake, rail groaning, explosion impact" },
+    { "id": "CRV-10", "name": "Ballistic Gravity Arc", "formula": "y = vy*t - 0.5*g*t^2", "use": "Hat pop panic, rolling tire, coin drop, car flip" },
+    { "id": "CRV-11", "name": "Eyelid Mask Slide", "bezier": [0.25, 0.1, 0.25, 1.0], "duration_ms": [100, 200], "use": "Gradual deadpan shift, hypnotic trance droop" },
+    { "id": "CRV-12", "name": "Secondary Follow-Through", "delay_frames_30fps": [2, 4], "use": "3D hats, glasses, props trailing torso movement" }
+  ],
+  "external_motion_graphs_artifact": {
+    "url": "https://claude.ai/artifact/H2ECMZMyxy2qruahwcCGYR",
+    "title": "Editor de Curvas",
+    "status": "BLOCKED_LOGIN_AND_CROSS_ORIGIN_IFRAME",
+    "presets": []
+  },
+  "transitions": [
+    { "id": "TRN-01", "name": "Short Cross-Dissolve", "duration_sec": [0.25, 0.35], "frequency": "primary" },
+    { "id": "TRN-02", "name": "Hard Cut on Impact / Punchline", "duration_sec": 0, "frequency": "accent" },
+    { "id": "TRN-03", "name": "Pupil-Portal Iris Zoom", "duration_sec": 1.0, "frequency": "signature_climax" },
+    { "id": "TRN-04", "name": "Hyper-Speed FPV Fly-Through", "duration_sec": 2.5, "frequency": "signature_setup" },
+    { "id": "TRN-05", "name": "Wiper-Wipe Prop Swap", "duration_sec": 0.25, "frequency": "signature_reveal" },
+    { "id": "TRN-06", "name": "Cutaway Analogy Dissolve", "duration_sec": 0.4, "frequency": "science_act" },
+    { "id": "TRN-07", "name": "Vehicle Occlusion Whip", "duration_sec": 0.2, "frequency": "action_bridge" },
+    { "id": "TRN-08", "name": "In-Shot Lighting / Time Shift", "duration_sec": 1.5, "frequency": "time_compression" },
+    { "id": "TRN-09", "name": "Callback / Loop Ending", "duration_sec": 1.5, "frequency": "ending" }
+  ],
+  "story_formula_6_acts": [
+    { "act": 1, "name": "In-Medias-Res Hook", "time_sec": [0, 3.5], "rule": "Bizarre counterintuitive action immediately at 0.0s, no intro" },
+    { "act": 2, "name": "You See... Context & Stakes", "time_sec": [3.5, 11], "rule": "Conversational bridge 'You see...' + wide world scale reveal" },
+    { "act": 3, "name": "Escalation, Conflict & Sabotage", "time_sec": [11, 35], "rule": "Antagonist mocks/sabotages + 2-3 escalating visual gags" },
+    { "act": 4, "name": "Cliffhanger / Twist", "time_sec": [35, 42], "rule": "Moment of truth where failure seems certain" },
+    { "act": 5, "name": "Visual Science Explanation", "time_sec": [42, 57], "rule": "Visual shift (POV/cutaway/thermal shader) + everyday metaphor" },
+    { "act": 6, "name": "Explosive Comedic Payoff", "time_sec": [57, 65], "rule": "Kinetic disaster for rival/hubris + final deadpan/smirk/shock face" }
+  ],
+  "subtitles": {
+    "id": "SUB-01",
+    "position_y_pct": [74, 78],
+    "words_per_chunk": [1, 3],
+    "font_style": "ExtraBold geometric/rounded sans-serif (Montserrat/Poppins/Arial Rounded)",
+    "fill_hex": "#FFFFFF",
+    "stroke_hex": "#000000",
+    "stroke_px_1080p": [9, 12],
+    "background_box": false
+  },
+  "blocky_2d_style_testa_zerada": {
+    "module": "07_estilo_2d_blocky_testa_zerada.md",
+    "reference": "ssstik.io_1796745853387.mp4 (@doutornox — Testa Zerada)",
+    "outline_hex": "#2A2633",
+    "outline_px_1080p": [7, 8],
+    "character_shape": "rounded_rectangles_modular_no_neck",
+    "subtitle_semantic_colors": {
+      "default": "#FFFFFF",
+      "money_pix": "#4ADE80",
+      "names_places": "#FBBF24",
+      "emotion_conflict": "#F472B6"
+    },
+    "narration_style": "staccato_short_sentences_2_to_5_words_plus_0.85s_emotional_pause_before_piano_twist",
+    "recommended_voice_engines": ["ElevenLabs Multilingual v2 (exact match to @doutornox)", "msedge-tts pt-BR-AntonioNeural (free local fallback)"]
+  },
+  "chibi_round_2d_style_nesta_cidade": {
+    "id": "chibi_round",
+    "module": "08_estilo_2d_chibi_olho_azul.md",
+    "references": [
+      { "file": "ssstik.io_1797103458083.mp4", "title": "Falar Pelas Costas = R$ 1", "duration_sec": 75.82, "resolution": "1080x1920", "audio_mean_db": -22.9, "audio_peak_db": -5.4 },
+      { "file": "ssstik.io_1797103317137.mp4", "title": "O Muro Gigante (Lado Rico vs Pobre)", "duration_sec": 112.70, "resolution": "576x1024", "audio_mean_db": -17.1, "audio_peak_db": -0.8 }
+    ],
+    "outline_hex": "#2C3144",
+    "outline_px_1080p": [5.5, 6.5],
+    "character_shape": "wide_round_head_with_ears_4layer_blue_eyes_rubber_hose_arms_gapped_legs_dome_shoes",
+    "eye_signature": { "sclera": "#FFFFFF", "iris": "#2B6CB0", "iris_ring": "#1E40AF", "pupil": "#111827", "double_specular": true },
+    "expressions": ["happy", "happy_blink", "shock", "sad", "worried", "angry", "smug", "sweat", "stars", "neutral"],
+    "camera_and_vfx": ["opening_zoom_out_dof_clear", "bg_gaussian_blur_dof", "soft_radial_vignette", "vertical_pan_diegetic_word_whiteout", "whip_pan_blur"],
+    "subtitle_style": { "id": "SUB-CHIBI", "inactive_hex": "#FFFFFF", "active_word_hex": "#FDE047", "stroke_hex": "#1E2030", "position_y_pct": 75 },
+    "narration_style": "first_person_surreal_urban_fable_nesta_cidade_155_to_175_wpm_dramatic_pause_before_twist"
+  },
+  "permanent_production_rules": {
+    "repo_scope": "series_only",
+    "max_duration_sec": 59.8,
+    "interactive_ab_ending_recommended": true,
+    "auto_generate_covers_on_render": true,
+    "auto_covers_module": "render/auto_covers.cjs",
+    "cover_outputs": {
+      "instagram_reels": { "dir": "output/instagram", "resolution": [1080, 1440], "aspect": "3:4", "pattern": "capa_instagram_<slug>.png" },
+      "youtube_shorts": { "dir": "output/youtube", "resolution": [1080, 1920], "aspect": "9:16", "pattern": "capa_youtube_<slug>.png" },
+      "tiktok": { "dir": "output/tiktok", "resolution": [1080, 1440], "aspect": "3:4", "pattern": "capa_tiktok_<slug>.png" }
+    },
+    "viral_instagram_caption_required": true,
+    "viral_instagram_caption_formula": [
+      "1. Hook line <= 90 chars before '...mais' (curiosity/relatable shock)",
+      "2. Multi-series episode tag (Series Name • EP. XX)",
+      "3. 1-second comment trigger (A/B vote or 1-word debate CTA)",
+      "4. Direct-share trigger ('Manda pra aquele amigo que...') + follow CTA",
+      "5. Ready-to-pin first comment + 8-12 balanced viral hashtags"
+    ],
+    "include_short_captions_and_viral_hashtags": true,
+    "rules_doc": "PRODUCTION_RULES.md"
+  },
+  "formula_4_pillars": [
+    "1. Uma história absurda",
+    "2. Ano. Lugar. Hora",
+    "3. O problema cresce",
+    "4. Virada"
+  ]
+}

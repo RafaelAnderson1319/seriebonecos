@@ -1,0 +1,1745 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Prévia — A Maratona Olímpica de 1904 (Stickman 3D Explainer)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #0d0e12;
+    overflow: hidden;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  body.render-mode {
+    background: #000;
+    display: block;
+  }
+  body.render-mode #ui-bar { display: none !important; }
+  body.render-mode #stage-wrap {
+    width: 360px; height: 640px;
+    margin: 0; box-shadow: none; border-radius: 0;
+  }
+  body.preview-mode {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px; padding: 12px;
+  }
+  #stage-wrap {
+    position: relative;
+    width: 360px; height: 640px;
+    background: #101018;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  canvas#stage {
+    width: 360px; height: 640px;
+    display: block;
+  }
+  #ui-bar {
+    width: 360px;
+    background: #171923;
+    border: 1px solid #2b2f42;
+    border-radius: 12px;
+    padding: 10px 12px;
+    color: #e6e8f0;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .row { display: flex; align-items: center; gap: 8px; }
+  button {
+    background: #e63946; color: #fff; border: none;
+    border-radius: 8px; padding: 6px 12px; font-weight: 700; cursor: pointer;
+  }
+  button.sec { background: #2b3044; }
+  input[type=range] { flex: 1; accent-color: #e63946; }
+  #scene-label { font-size: 12px; color: #9ea6c0; }
+</style>
+</head>
+<body class="render-mode">
+  <div id="stage-wrap">
+    <canvas id="stage" width="1080" height="1920"></canvas>
+  </div>
+  <div id="ui-bar">
+    <div class="row">
+      <button id="btn-play">▶ Play</button>
+      <button id="btn-restart" class="sec">↺</button>
+      <input id="scrub" type="range" min="0" max="60" step="0.033" value="0" />
+      <span id="time-readout" style="font-size:12px;font-variant-numeric:tabular-nums;min-width:48px;">00.0s</span>
+    </div>
+    <div id="scene-label">Cena 01/48 — Pronto</div>
+  </div>
+
+<script>
+// ============================================================================
+// STICKMAN 3D EXPLAINER ENGINE — A MARATONA OLÍMPICA DE 1904 (48 CENAS)
+// ============================================================================
+const W = 1080, H = 1920;
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+
+// Secondary canvas for clean TRN-01 cross-dissolves
+const prevCanvas = document.createElement('canvas');
+prevCanvas.width = W; prevCanvas.height = H;
+const pctx = prevCanvas.getContext('2d');
+
+let TIMELINE = null;
+
+// --- MOTION CURVES LIBRARY (CRV-01 .. CRV-12) ---
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const crvLinear = (t) => clamp(t);
+const crvSCurve = (t) => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }; // CRV-02
+const crvWhipOut = (t) => { t = clamp(t); return t === 1 ? 1 : 1 - Math.pow(2, -9 * t); }; // CRV-03
+const crvExpoIn = (t) => { t = clamp(t); return t === 0 ? 0 : Math.pow(2, 9 * (t - 1)); }; // CRV-04
+const crvOvershoot = (t) => { t = clamp(t); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }; // CRV-05
+const crvAnticipate = (t) => { t = clamp(t); const c1 = 1.70158, c3 = c1 + 1; return c3 * t * t * t - c1 * t * t; }; // CRV-07a
+const crvDampedShake = (t, amp = 16, freq = 42, decay = 7.5) => amp * Math.exp(-decay * t) * Math.sin(freq * t); // CRV-09
+const crvBallistic = (t, hPeak = 240) => { t = clamp(t); return 4 * hPeak * t * (1 - t); }; // CRV-10
+
+// Deterministic pseudo-random
+function hash(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+// --- BACKGROUNDS & 3D PERSPECTIVE ENVIRONMENTS ---
+function drawSkyAndClouds(c, t, mood = 'day') {
+  const g = c.createLinearGradient(0, 0, 0, H * 0.65);
+  if (mood === 'day') {
+    g.addColorStop(0, '#1D5BC6');
+    g.addColorStop(0.55, '#4A96EA');
+    g.addColorStop(1, '#B8DCFA');
+  } else if (mood === 'heat') {
+    g.addColorStop(0, '#C84B18');
+    g.addColorStop(0.45, '#F28E2B');
+    g.addColorStop(1, '#FFE484');
+  } else if (mood === 'dust') {
+    g.addColorStop(0, '#785032');
+    g.addColorStop(0.55, '#C48E58');
+    g.addColorStop(1, '#E8C698');
+  } else if (mood === 'twist') {
+    g.addColorStop(0, '#121226');
+    g.addColorStop(0.5, '#251D3D');
+    g.addColorStop(1, '#4C2848');
+  } else if (mood === 'sunset') {
+    g.addColorStop(0, '#2B1E5C');
+    g.addColorStop(0.45, '#B83B5E');
+    g.addColorStop(0.82, '#F08A5D');
+    g.addColorStop(1, '#F9ED69');
+  } else if (mood === 'trippy') {
+    const hue1 = (t * 140) % 360;
+    const hue2 = (hue1 + 110) % 360;
+    g.addColorStop(0, `hsl(${hue1}, 78%, 32%)`);
+    g.addColorStop(0.5, `hsl(${hue2}, 82%, 44%)`);
+    g.addColorStop(1, `hsl(${(hue1 + 220) % 360}, 75%, 36%)`);
+  }
+  c.fillStyle = g;
+  c.fillRect(0, 0, W, H);
+
+  if (mood === 'heat' || mood === 'day') {
+    // Stylized sun
+    const sx = mood === 'heat' ? W * 0.5 : W * 0.82;
+    const sy = mood === 'heat' ? H * 0.22 : H * 0.14;
+    const sr = mood === 'heat' ? 175 + Math.sin(t * 8) * 10 : 88;
+    const sg = c.createRadialGradient(sx, sy, sr * 0.1, sx, sy, sr * 2.2);
+    sg.addColorStop(0, '#FFFBE0');
+    sg.addColorStop(0.35, mood === 'heat' ? '#FFD23F' : 'rgba(255,244,180,0.85)');
+    sg.addColorStop(1, 'rgba(255,200,60,0)');
+    c.fillStyle = sg;
+    c.beginPath(); c.arc(sx, sy, sr * 2.2, 0, Math.PI * 2); c.fill();
+  }
+
+  if (mood === 'day' || mood === 'sunset') {
+    // Stylized puffy clouds (3D-cel shaded)
+    const cloudColor = mood === 'sunset' ? '#FFD5B8' : '#FFFFFF';
+    const shadowColor = mood === 'sunset' ? '#D68989' : '#D5E5F5';
+    for (let i = 0; i < 4; i++) {
+      const cx = ((i * 340 + t * (18 + i * 7)) % (W + 360)) - 180;
+      const cy = 190 + (i % 3) * 115;
+      const sc = 0.75 + (i % 2) * 0.35;
+      c.save();
+      c.translate(cx, cy); c.scale(sc, sc);
+      c.fillStyle = shadowColor;
+      c.beginPath();
+      c.roundRect(-110, 6, 220, 44, 22);
+      c.fill();
+      c.fillStyle = cloudColor;
+      c.beginPath();
+      c.arc(-55, 4, 42, 0, Math.PI * 2);
+      c.arc(0, -14, 56, 0, Math.PI * 2);
+      c.arc(58, 2, 44, 0, Math.PI * 2);
+      c.roundRect(-102, 0, 204, 42, 20);
+      c.fill();
+      c.restore();
+    }
+  }
+}
+
+function drawStadium(c, t, opts = {}) {
+  const { mood = 'day', crowdBounce = 1, showTape = false, tapeBreak = 0, confetti = false } = opts;
+  drawSkyAndClouds(c, t, mood);
+
+  // Distant green hills
+  c.fillStyle = mood === 'sunset' ? '#4C3B4D' : '#3E8A38';
+  c.beginPath();
+  c.moveTo(0, 760);
+  c.quadraticCurveTo(280, 660, 560, 740);
+  c.quadraticCurveTo(840, 670, W, 750);
+  c.lineTo(W, 1100); c.lineTo(0, 1100); c.closePath();
+  c.fill();
+
+  // Vintage 1904 Wooden Grandstand
+  c.fillStyle = '#5D3B26';
+  c.fillRect(0, 690, W, 390);
+  // Roof truss
+  c.fillStyle = '#3B2518';
+  c.fillRect(0, 645, W, 55);
+  // Bleacher rows + bouncing mini stickmen crowd!
+  for (let row = 0; row < 4; row++) {
+    const ry = 760 + row * 72;
+    c.fillStyle = row % 2 === 0 ? '#7A4F33' : '#6B4229';
+    c.fillRect(0, ry, W, 24);
+    for (let col = 0; col < 15; col++) {
+      const seed = row * 31 + col * 17;
+      const px = 38 + col * 72 + (row % 2) * 18;
+      const bounce = crowdBounce * Math.abs(Math.sin(t * (6 + (seed % 4)) + seed)) * 18;
+      const py = ry - 26 - bounce;
+      // Mini torso
+      const colors = ['#E63946', '#2A9D8F', '#E9C46A', '#457B9D', '#8D5B4C', '#F4A261'];
+      c.fillStyle = colors[seed % colors.length];
+      c.beginPath(); c.roundRect(px - 13, py + 8, 26, 26, 10); c.fill();
+      c.strokeStyle = '#1A1A1E'; c.lineWidth = 3; c.stroke();
+      // Mini head
+      c.fillStyle = '#F7F8FA';
+      c.beginPath(); c.arc(px, py - 4, 15, 0, Math.PI * 2); c.fill(); c.stroke();
+      // Cheering arms
+      if (crowdBounce > 0.6 && seed % 2 === 0) {
+        c.beginPath();
+        c.moveTo(px - 12, py + 12); c.lineTo(px - 22, py - 12 - bounce * 0.4);
+        c.moveTo(px + 12, py + 12); c.lineTo(px + 22, py - 12 - bounce * 0.4);
+        c.stroke();
+      }
+    }
+  }
+
+  // Olympic 1904 Bunting Flags
+  c.strokeStyle = '#222'; c.lineWidth = 4;
+  c.beginPath();
+  c.moveTo(0, 700);
+  for (let x = 0; x <= W; x += 180) {
+    c.quadraticCurveTo(x + 90, 748, x + 180, 700);
+  }
+  c.stroke();
+  const flagCols = ['#E63946', '#FFFFFF', '#1D4ED8', '#F5C518'];
+  for (let i = 0; i < 24; i++) {
+    const fx = i * 46 + 12;
+    const sag = Math.sin(((fx % 180) / 180) * Math.PI) * 24;
+    c.fillStyle = flagCols[i % 4];
+    c.beginPath();
+    c.moveTo(fx, 700 + sag);
+    c.lineTo(fx + 32, 700 + sag);
+    c.lineTo(fx + 16, 738 + sag);
+    c.closePath(); c.fill();
+  }
+
+  // White stadium rail
+  c.fillStyle = '#F4F2EA';
+  c.fillRect(0, 1055, W, 24);
+  c.strokeStyle = '#1A1A1E'; c.lineWidth = 4;
+  c.strokeRect(-4, 1055, W + 8, 24);
+
+  // Infield green grass strip
+  c.fillStyle = '#439E35';
+  c.fillRect(0, 1079, W, 115);
+
+  // 3D Perspective Cinder Running Track
+  const tg = c.createLinearGradient(0, 1190, 0, H);
+  tg.addColorStop(0, '#B85D3B');
+  tg.addColorStop(0.5, '#C96F48');
+  tg.addColorStop(1, '#8F4226');
+  c.fillStyle = tg;
+  c.fillRect(0, 1190, W, H - 1190);
+
+  // Perspective lane lines
+  c.strokeStyle = 'rgba(255,255,255,0.65)';
+  c.lineWidth = 8;
+  for (let l = 0; l < 4; l++) {
+    const y = 1230 + l * 165;
+    c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke();
+  }
+
+  // Finish Line Posts & Ribbon
+  if (showTape) {
+    // White painted finish stripe
+    c.fillStyle = 'rgba(255,255,255,0.85)';
+    c.fillRect(W * 0.48, 1190, 26, H - 1190);
+    // Posts
+    c.fillStyle = '#EEE'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 6;
+    c.fillRect(110, 1110, 24, 340); c.strokeRect(110, 1110, 24, 340);
+    c.fillRect(W - 134, 1110, 24, 340); c.strokeRect(W - 134, 1110, 24, 340);
+    // Red Ribbon
+    c.strokeStyle = '#E63946'; c.lineWidth = 18;
+    if (tapeBreak <= 0) {
+      c.beginPath(); c.moveTo(134, 1265); c.lineTo(W - 134, 1265); c.stroke();
+    } else {
+      const b = crvWhipOut(tapeBreak);
+      c.beginPath();
+      c.moveTo(134, 1265);
+      c.quadraticCurveTo(260, 1265 + b * 95, 420 - b * 140, 1265 + b * 160);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(W - 134, 1265);
+      c.quadraticCurveTo(W - 260, 1265 + b * 95, W - 420 + b * 140, 1265 + b * 160);
+      c.stroke();
+    }
+  }
+
+  // Confetti rain
+  if (confetti) {
+    const cols = ['#E63946', '#F5C518', '#3B82F6', '#10B981', '#FFFFFF'];
+    for (let i = 0; i < 65; i++) {
+      const cx = (hash(i * 3) * W + Math.sin(t * 3 + i) * 45 + W) % W;
+      const cy = ((hash(i * 7) * H + t * (280 + hash(i) * 260)) % H);
+      c.save();
+      c.translate(cx, cy);
+      c.rotate(t * 5 + i);
+      c.fillStyle = cols[i % cols.length];
+      c.fillRect(-12, -6, 24, 12);
+      c.restore();
+    }
+  }
+}
+
+function drawDirtRoad(c, t, opts = {}) {
+  const { mood = 'day', speed = 1, dustLevel = 0.25, heatWave = false, aerial = false } = opts;
+  drawSkyAndClouds(c, t, mood);
+
+  const horizon = aerial ? 540 : 880;
+  // Rolling sunlit fields
+  const fg = c.createLinearGradient(0, horizon, 0, H);
+  fg.addColorStop(0, mood === 'heat' ? '#D4A843' : '#58AA36');
+  fg.addColorStop(0.5, mood === 'heat' ? '#C08A32' : '#409030');
+  fg.addColorStop(1, '#2B6822');
+  c.fillStyle = fg;
+  c.fillRect(0, horizon, W, H - horizon);
+
+  // Distant bushes/trees along horizon
+  for (let i = 0; i < 12; i++) {
+    const tx = i * 105 + 20;
+    const tr = 34 + (i % 3) * 16;
+    c.fillStyle = mood === 'heat' ? '#7E7A28' : '#2D7226';
+    c.beginPath(); c.arc(tx, horizon - 4, tr, Math.PI, 0); c.fill();
+  }
+
+  // 3D Perspective Dirt Road
+  const roadTopW = aerial ? 40 : 120;
+  const roadBotW = aerial ? 520 : 1120;
+  const rg = c.createLinearGradient(0, horizon, 0, H);
+  rg.addColorStop(0, '#D4A373');
+  rg.addColorStop(0.6, '#B88152');
+  rg.addColorStop(1, '#8C5B34');
+  c.fillStyle = rg;
+  c.beginPath();
+  c.moveTo(W / 2 - roadTopW / 2, horizon);
+  c.lineTo(W / 2 + roadTopW / 2, horizon);
+  c.lineTo(W / 2 + roadBotW / 2, H);
+  c.lineTo(W / 2 - roadBotW / 2, H);
+  c.closePath();
+  c.fill();
+
+  // Tire tracks / dust streaks scrolling toward camera
+  c.strokeStyle = 'rgba(110,66,34,0.35)';
+  c.lineWidth = 10;
+  c.beginPath();
+  c.moveTo(W / 2 - roadTopW * 0.25, horizon); c.lineTo(W / 2 - roadBotW * 0.25, H);
+  c.moveTo(W / 2 + roadTopW * 0.25, horizon); c.lineTo(W / 2 + roadBotW * 0.25, H);
+  c.stroke();
+
+  // Scrolling wooden fence posts (3D depth motion!)
+  if (!aerial) {
+    for (let i = 0; i < 8; i++) {
+      const z = ((i / 8) + (t * speed * 0.45)) % 1;
+      const depth = z * z; // perspective foreshortening
+      const py = lerp(horizon + 10, H - 180, depth);
+      const scale = lerp(0.18, 1.3, depth);
+      const lx = W / 2 - lerp(roadTopW * 0.72, roadBotW * 0.56, depth);
+      const rx = W / 2 + lerp(roadTopW * 0.72, roadBotW * 0.56, depth);
+      c.fillStyle = '#5C3A21'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 3 * scale;
+      for (const px of [lx, rx]) {
+        c.fillRect(px - 10 * scale, py - 90 * scale, 20 * scale, 95 * scale);
+        c.strokeRect(px - 10 * scale, py - 90 * scale, 20 * scale, 95 * scale);
+      }
+    }
+  }
+
+  // Foreground grass blades
+  if (!aerial) {
+    c.fillStyle = '#59B82E';
+    for (let i = 0; i < 34; i++) {
+      const gx = i * 34;
+      const gh = 55 + (i % 4) * 28;
+      const sway = Math.sin(t * 3 + i) * 10;
+      c.beginPath();
+      c.moveTo(gx - 12, H);
+      c.lineTo(gx + sway, H - gh);
+      c.lineTo(gx + 14, H);
+      c.closePath();
+      c.fill();
+    }
+  }
+
+  // Dust clouds overlay
+  if (dustLevel > 0) {
+    for (let i = 0; i < Math.round(dustLevel * 18); i++) {
+      const dx = ((hash(i * 11) * W + t * 240 * (0.6 + hash(i))) % (W + 300)) - 150;
+      const dy = H * 0.45 + hash(i * 19) * H * 0.45;
+      const dr = 85 + hash(i * 5) * 165;
+      const dg = c.createRadialGradient(dx, dy, 10, dx, dy, dr);
+      dg.addColorStop(0, `rgba(216,174,126,${0.48 * dustLevel})`);
+      dg.addColorStop(1, 'rgba(216,174,126,0)');
+      c.fillStyle = dg;
+      c.beginPath(); c.arc(dx, dy, dr, 0, Math.PI * 2); c.fill();
+    }
+  }
+
+  // Heat wave shimmer lines
+  if (heatWave) {
+    c.strokeStyle = 'rgba(255,245,180,0.35)';
+    c.lineWidth = 6;
+    for (let i = 0; i < 6; i++) {
+      const wy = 480 + i * 160;
+      c.beginPath();
+      for (let x = 0; x <= W; x += 30) {
+        const y = wy + Math.sin(x * 0.02 + t * 9 + i) * 14;
+        if (x === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+  }
+}
+
+function drawOrchard(c, t) {
+  drawSkyAndClouds(c, t, 'day');
+  // Lush orchard meadow
+  c.fillStyle = '#48A236';
+  c.fillRect(0, 920, W, H - 920);
+  // Wooden fence
+  c.fillStyle = '#7E5232'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 5;
+  c.fillRect(0, 970, W, 24); c.strokeRect(-4, 970, W + 8, 24);
+  c.fillRect(0, 1040, W, 24); c.strokeRect(-4, 1040, W + 8, 24);
+  for (let x = 60; x < W; x += 180) {
+    c.fillRect(x, 910, 32, 220); c.strokeRect(x, 910, 32, 220);
+  }
+  // Big Apple Tree on right
+  c.fillStyle = '#5E3B24';
+  c.beginPath();
+  c.moveTo(740, 1480); c.lineTo(790, 740); c.lineTo(900, 740); c.lineTo(960, 1480); c.closePath();
+  c.fill(); c.stroke();
+  c.fillStyle = '#2F8B29';
+  for (const [cx, cy, r] of [[820, 620, 210], [640, 660, 165], [960, 680, 165], [760, 500, 170]]) {
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+  }
+  // Rotten greenish-purple apples in canopy
+  for (const [ax, ay] of [[680, 660], [820, 580], [920, 720], [740, 740]]) {
+    c.fillStyle = '#84A92C'; c.beginPath(); c.arc(ax, ay, 24, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#6B2FA0'; c.beginPath(); c.arc(ax + 7, ay + 5, 9, 0, Math.PI * 2); c.fill();
+  }
+}
+
+// --- STICKMAN-CAPSULE CHARACTER ENGINE (CHAR-BASE + EXP-01..22) ---
+function drawStickman(c, opts) {
+  const {
+    x = W / 2, y = 1320, scale = 1, t = 0,
+    role = 'hicks',       // hicks, lorz, felix, felix_cut, taunyane, organizer, coach, judge, doctor, alice
+    expr = 'EXP-02',      // EXP-01..EXP-22
+    pose = 'idle',        // idle, run, carried, shrug, fall, sleep, wave, point, kneel, cramps, panic, sit, cheer, cut
+    flipX = false,
+    tilt = 0,
+    headTint = null,      // { color: '#64D936', level: 0..1 } (shader rising up face!)
+    hatPop = 0,           // 0..1 ballistic hat pop
+    blinkOverride = null, // true/false
+    eyeTrackX = 0,        // -1..1
+    eyeTrackY = 0,        // -1..1
+    eyelidDrop = 0,       // 0..1 sliding eyelid mask (CRV-11)
+    sweat = false,
+    prop = null           // 'poison', 'medal', 'clipboard', 'scissors', 'apple', 'brandy', 'egg', 'flag', 'camera'
+  } = opts;
+
+  c.save();
+  c.translate(x, y);
+  if (flipX) c.scale(-1, 1);
+  c.scale(scale, scale);
+  c.rotate(tilt);
+
+  // Ground shadow (anchors 2.5D character into 3D world!)
+  if (pose !== 'carried' && pose !== 'fall') {
+    c.fillStyle = 'rgba(0,0,0,0.28)';
+    c.beginPath(); c.ellipse(0, 15, 78, 22, 0, 0, Math.PI * 2); c.fill();
+  }
+
+  // Idle bounce (ACT-01)
+  const bob = pose === 'run' ? Math.abs(Math.sin(t * 15)) * 22
+            : pose === 'cheer' ? Math.abs(Math.sin(t * 10)) * 28
+            : pose === 'idle' ? Math.sin(t * 4.2) * 5 : 0;
+
+  const hipY = -125 - bob;
+  const torsoH = 148, torsoW = 98;
+  const torsoTopY = hipY - torsoH;
+  const headR = 76;
+  const headY = torsoTopY - headR + 10;
+
+  // --- LEGS (Black rubber-hose stick tubes #18181C) ---
+  c.strokeStyle = '#18181C';
+  c.lineWidth = 11;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+
+  const drawLimb = (x1, y1, cx, cy, x2, y2) => {
+    c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo(cx, cy, x2, y2); c.stroke();
+  };
+
+  if (pose === 'run') {
+    const ph = t * 15;
+    const l1 = Math.sin(ph) * 68, l2 = Math.sin(ph + Math.PI) * 68;
+    drawLimb(-22, hipY, -22 + l1 * 0.7, hipY + 60, -22 + l1, hipY + 122 - Math.max(0, Math.cos(ph) * 28));
+    drawLimb(22, hipY, 22 + l2 * 0.7, hipY + 60, 22 + l2, hipY + 122 - Math.max(0, Math.cos(ph + Math.PI) * 28));
+  } else if (pose === 'carried') {
+    // Pedaling wildly in mid-air!
+    const ph = t * 20;
+    drawLimb(-22, hipY, -45 + Math.cos(ph) * 30, hipY + 55, -25 + Math.sin(ph) * 55, hipY + 110 + Math.cos(ph) * 22);
+    drawLimb(22, hipY, 45 + Math.cos(ph + Math.PI) * 30, hipY + 55, 25 + Math.sin(ph + Math.PI) * 55, hipY + 110 + Math.cos(ph + Math.PI) * 22);
+  } else if (pose === 'kneel') {
+    drawLimb(-22, hipY, -55, hipY + 75, -18, hipY + 120);
+    drawLimb(22, hipY, 65, hipY + 70, 50, hipY + 122);
+  } else if (pose === 'cramps') {
+    drawLimb(-22, hipY, -35, hipY + 62, -28, hipY + 125);
+    drawLimb(22, hipY, 72, hipY + 35, 34, hipY + 78);
+  } else if (pose === 'sit' || pose === 'sleep') {
+    drawLimb(-22, hipY, 40, hipY + 15, 95, hipY + 72);
+    drawLimb(22, hipY, 75, hipY + 10, 125, hipY + 68);
+  } else if (pose === 'fall') {
+    drawLimb(-22, hipY, -65, hipY + 40, -105, hipY + 15);
+    drawLimb(22, hipY, 65, hipY + 55, 110, hipY + 35);
+  } else {
+    drawLimb(-22, hipY, -26, hipY + 62, -28, 0);
+    drawLimb(22, hipY, 26, hipY + 62, 28, 0);
+    // Tiny L-feet
+    c.beginPath();
+    c.moveTo(-28, 0); c.lineTo(-42, 0);
+    c.moveTo(28, 0); c.lineTo(42, 0);
+    c.stroke();
+  }
+
+  // --- TORSO (Capsule/Bean with cel-shaded outfit + thick #1A1A1E outline) ---
+  const outfitMap = {
+    hicks:     { body: '#E63946', trim: '#FFFFFF', bib: '20', pants: '#F1F5F9' },
+    lorz:      { body: '#2563EB', trim: '#FDE047', bib: '7',  pants: '#1E293B' },
+    felix:     { body: '#F8FAFC', trim: '#334155', bib: null, pants: '#1F2937', longPants: true },
+    felix_cut: { body: '#F8FAFC', trim: '#334155', bib: null, pants: '#1F2937', jagged: true },
+    taunyane:  { body: '#16A34A', trim: '#FACC15', bib: '35', pants: '#14532D' },
+    organizer: { body: '#D4A017', trim: '#1F2937', bib: null, pants: '#18181B', vest: true },
+    coach:     { body: '#2A9D8F', trim: '#7C2D12', bib: null, pants: '#334155', suspenders: true },
+    judge:     { body: '#1E293B', trim: '#F59E0B', bib: null, pants: '#0F172A', vest: true },
+    doctor:    { body: '#F8FAFC', trim: '#DC2626', bib: '+',  pants: '#CBD5E1' },
+    alice:     { body: '#FDE68A', trim: '#EC4899', bib: null, pants: '#FBCFE8' }
+  };
+  const out = outfitMap[role] || outfitMap.hicks;
+
+  // Long dress pants on Félix before cutting!
+  if (out.longPants) {
+    c.fillStyle = '#1F2937'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 5;
+    c.fillRect(-38, hipY - 12, 28, 118); c.strokeRect(-38, hipY - 12, 28, 118);
+    c.fillRect(10, hipY - 12, 28, 118); c.strokeRect(10, hipY - 12, 28, 118);
+  }
+
+  // Main capsule body
+  c.save();
+  c.beginPath();
+  c.roundRect(-torsoW / 2, torsoTopY, torsoW, torsoH, 46);
+  c.fillStyle = out.body;
+  c.fill();
+  // Shorts/bottom band
+  c.save();
+  c.clip();
+  c.fillStyle = out.pants;
+  c.fillRect(-torsoW, hipY - 46, torsoW * 2, 60);
+  // Cel-shading right shadow
+  c.fillStyle = 'rgba(0,0,0,0.14)';
+  c.fillRect(16, torsoTopY, torsoW, torsoH);
+  // Suspenders or vest buttons
+  if (out.suspenders) {
+    c.fillStyle = '#7C2D12';
+    c.fillRect(-26, torsoTopY, 12, torsoH - 42);
+    c.fillRect(14, torsoTopY, 12, torsoH - 42);
+  }
+  if (out.vest) {
+    c.fillStyle = '#18181B';
+    for (let b = 0; b < 4; b++) {
+      c.beginPath(); c.arc(0, torsoTopY + 34 + b * 22, 5, 0, Math.PI * 2); c.fill();
+    }
+    // Pocket watch chain
+    c.strokeStyle = '#FDE047'; c.lineWidth = 4;
+    c.beginPath(); c.arc(18, torsoTopY + 88, 22, 0.2, Math.PI * 0.9); c.stroke();
+  }
+  if (out.bib) {
+    c.fillStyle = '#FFFFFF';
+    c.fillRect(-26, torsoTopY + 26, 52, 46);
+    c.strokeStyle = '#1A1A1E'; c.lineWidth = 3;
+    c.strokeRect(-26, torsoTopY + 26, 52, 46);
+    c.fillStyle = out.bib === '+' ? '#DC2626' : '#111';
+    c.font = '900 32px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(out.bib, 0, torsoTopY + 50);
+  }
+  c.restore();
+
+  // Thick character outline
+  c.strokeStyle = '#1A1A1E'; c.lineWidth = 8;
+  c.beginPath(); c.roundRect(-torsoW / 2, torsoTopY, torsoW, torsoH, 46); c.stroke();
+  c.restore();
+
+  // --- ARMS ---
+  c.strokeStyle = '#18181C'; c.lineWidth = 10; c.lineCap = 'round';
+  const shoulderY = torsoTopY + 38;
+  if (pose === 'run') {
+    const ph = t * 15;
+    drawLimb(-44, shoulderY, -78, shoulderY + 35, -52 - Math.sin(ph) * 45, shoulderY + 62);
+    drawLimb(44, shoulderY, 78, shoulderY + 35, 52 + Math.sin(ph) * 45, shoulderY + 62);
+  } else if (pose === 'shrug') {
+    // 4th-wall shrug (ACT-06)
+    drawLimb(-44, shoulderY, -95, shoulderY + 24, -108, shoulderY - 24);
+    drawLimb(44, shoulderY, 95, shoulderY + 24, 108, shoulderY - 24);
+  } else if (pose === 'panic' || pose === 'cheer') {
+    // Arms straight up in "V" (ACT-09)
+    drawLimb(-44, shoulderY, -82, shoulderY - 40, -96, shoulderY - 108);
+    drawLimb(44, shoulderY, 82, shoulderY - 40, 96, shoulderY - 108);
+  } else if (pose === 'wave') {
+    const w = Math.sin(t * 16) * 24;
+    drawLimb(-44, shoulderY, -70, shoulderY + 42, -55, shoulderY + 86);
+    drawLimb(44, shoulderY, 85, shoulderY - 20, 95 + w, shoulderY - 88);
+  } else if (pose === 'point') {
+    drawLimb(-44, shoulderY, -68, shoulderY + 45, -52, shoulderY + 85);
+    drawLimb(44, shoulderY, 90, shoulderY - 8, 138, shoulderY - 26);
+  } else if (pose === 'carried') {
+    // Arms draped over coaches' shoulders!
+    drawLimb(-44, shoulderY, -90, shoulderY - 10, -135, shoulderY - 5);
+    drawLimb(44, shoulderY, 90, shoulderY - 10, 135, shoulderY - 5);
+  } else if (pose === 'cramps') {
+    drawLimb(-44, shoulderY, -50, shoulderY + 55, 16, hipY + 55);
+    drawLimb(44, shoulderY, 75, shoulderY + 45, 36, hipY + 60);
+  } else {
+    drawLimb(-44, shoulderY, -72, shoulderY + 46, -54, shoulderY + 88);
+    drawLimb(44, shoulderY, 72, shoulderY + 46, 54, shoulderY + 88);
+  }
+
+  // --- HEAD (White sphere/oval #F7F8FA + Cel Shadow + Thick #1A1A1E Outline) ---
+  c.save();
+  c.translate(0, headY);
+  c.scale(1.06, 1.0); // CHAR-BASE 1.05:1 ratio
+
+  c.beginPath(); c.arc(0, 0, headR, 0, Math.PI * 2);
+  c.fillStyle = '#F7F8FA'; c.fill();
+
+  c.save();
+  c.clip();
+  // Cel terminator shadow
+  c.fillStyle = '#D8DADF';
+  c.beginPath(); c.arc(16, 18, headR * 0.96, 0, Math.PI * 2);
+  c.fillStyle = 'rgba(180,188,205,0.28)';
+  c.beginPath(); c.arc(0, 0, headR, 0, Math.PI * 2);
+  c.fillStyle = '#F7F8FA'; c.beginPath(); c.arc(-10, -10, headR * 0.95, 0, Math.PI * 2); c.fill();
+
+  // Rising shader gradient (EXP-13 purple rage / green nausea!)
+  if (headTint && headTint.level > 0) {
+    const topY = lerp(headR, -headR, clamp(headTint.level));
+    const hg = c.createLinearGradient(0, topY - 18, 0, topY + 26);
+    hg.addColorStop(0, 'rgba(255,255,255,0)');
+    hg.addColorStop(1, headTint.color);
+    c.fillStyle = hg;
+    c.fillRect(-headR, topY - 18, headR * 2, headR * 2 - topY + 40);
+  }
+
+  // Simple brown hair tuft under hat
+  if (role === 'lorz' || role === 'hicks' || role === 'felix' || role === 'felix_cut') {
+    c.fillStyle = role === 'lorz' ? '#2B1D14' : '#5C3B28';
+    c.beginPath(); c.ellipse(-28, -58, 42, 22, -0.25, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(26, -60, 36, 20, 0.25, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+
+  // Outer thick ink outline
+  c.strokeStyle = '#1A1A1E'; c.lineWidth = 8;
+  c.beginPath(); c.arc(0, 0, headR, 0, Math.PI * 2); c.stroke();
+
+  // --- FACIAL EXPRESSIONS (EXP-01 .. EXP-22) ---
+  // Auto fast blink every 2.2s (100ms duration = 3 frames @ 30fps!)
+  const autoBlink = ((t + (x * 0.01)) % 2.3) < 0.10;
+  const isBlinking = blinkOverride !== null ? blinkOverride : (autoBlink && !['EXP-05','EXP-06','EXP-09','EXP-15','EXP-17'].includes(expr));
+
+  const exOff = eyeTrackX * 11;
+  const eyOff = eyeTrackY * 9;
+
+  c.strokeStyle = '#18181C'; c.fillStyle = '#18181C'; c.lineCap = 'round';
+
+  // EYES
+  if (isBlinking || expr === 'EXP-22') {
+    c.lineWidth = 7;
+    c.beginPath();
+    c.moveTo(-34 + exOff, -6); c.lineTo(-10 + exOff, -6);
+    c.moveTo(10 + exOff, -6); c.lineTo(34 + exOff, -6);
+    c.stroke();
+  } else if (expr === 'EXP-04' || expr === 'EXP-21') {
+    // Happy arcs ^ ^
+    c.lineWidth = 7;
+    c.beginPath(); c.arc(-22, -2, 13, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+    c.beginPath(); c.arc(22, -2, 13, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+  } else if (expr === 'EXP-17') {
+    // Sleeping U U
+    c.lineWidth = 6;
+    c.beginPath(); c.arc(-22, -8, 12, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+    c.beginPath(); c.arc(22, -8, 12, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+  } else if (expr === 'EXP-09') {
+    // Effort > <
+    c.lineWidth = 7;
+    c.beginPath();
+    c.moveTo(-34, -18); c.lineTo(-12, -6); c.lineTo(-34, 6);
+    c.moveTo(34, -18); c.lineTo(12, -6); c.lineTo(34, 6);
+    c.stroke();
+  } else if (expr === 'EXP-05' || expr === 'EXP-06' || expr === 'EXP-20') {
+    // Shocked / Panic large white circles + tiny pupils!
+    for (const sx of [-23, 23]) {
+      c.fillStyle = '#FFFFFF'; c.lineWidth = 5;
+      c.beginPath(); c.arc(sx, -8, 17, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#18181C';
+      const pr = expr === 'EXP-06' ? 4.5 : 6;
+      c.beginPath(); c.arc(sx + exOff * 0.4, -8 + eyOff * 0.4, pr, 0, Math.PI * 2); c.fill();
+    }
+  } else if (expr === 'EXP-12') {
+    // Manic asymmetric eyes (O >)
+    c.fillStyle = '#FFFFFF'; c.lineWidth = 5;
+    c.beginPath(); c.arc(-24, -8, 19, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#18181C';
+    c.beginPath(); c.arc(-24, -8, 5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.arc(24, -8, 11, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#18181C';
+    c.beginPath(); c.arc(24, -8, 4, 0, Math.PI * 2); c.fill();
+  } else if (expr === 'EXP-15') {
+    // Spinning Hypnotic Spiral Eyes!
+    for (const sx of [-23, 23]) {
+      c.fillStyle = '#FFF7D6'; c.lineWidth = 4;
+      c.beginPath(); c.arc(sx, -8, 18, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.strokeStyle = '#9333EA'; c.lineWidth = 3.5;
+      c.beginPath();
+      for (let a = 0; a < Math.PI * 4.5; a += 0.25) {
+        const r = (a / (Math.PI * 4.5)) * 15;
+        const px = sx + Math.cos(a + t * 12) * r;
+        const py = -8 + Math.sin(a + t * 12) * r;
+        if (a === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+      c.stroke();
+      c.strokeStyle = '#18181C';
+    }
+  } else {
+    // Classic vertical black oval eyes + optional sliding eyelid mask (CRV-11)!
+    const drop = expr === 'EXP-03' ? 0.55 : expr === 'EXP-08' ? 0.42 : eyelidDrop;
+    for (const sx of [-22, 22]) {
+      c.fillStyle = '#18181C';
+      c.beginPath(); c.ellipse(sx + exOff, -8 + eyOff, 8.5, 13, 0, 0, Math.PI * 2); c.fill();
+      if (drop > 0.05) {
+        const lidY = -22 + drop * 22;
+        c.fillStyle = '#F7F8FA';
+        c.fillRect(sx - 16 + exOff, -28 + eyOff, 32, lidY + 28);
+        c.strokeStyle = '#18181C'; c.lineWidth = 5;
+        c.beginPath(); c.moveTo(sx - 13 + exOff, lidY + eyOff); c.lineTo(sx + 13 + exOff, lidY + eyOff); c.stroke();
+      }
+    }
+  }
+
+  // EYEBROWS
+  c.strokeStyle = '#18181C'; c.lineWidth = 7;
+  if (expr === 'EXP-07' || expr === 'EXP-10' || expr === 'EXP-13') {
+    c.beginPath();
+    c.moveTo(-38, -32); c.lineTo(-8, -22);
+    c.moveTo(38, -32); c.lineTo(8, -22);
+    c.stroke();
+  } else if (expr === 'EXP-05' || expr === 'EXP-06') {
+    c.beginPath();
+    c.moveTo(-38, -32); c.lineTo(-12, -40);
+    c.moveTo(12, -40); c.lineTo(38, -32);
+    c.stroke();
+  } else if (expr === 'EXP-08') {
+    c.beginPath();
+    c.moveTo(-36, -28); c.lineTo(-10, -28);
+    c.moveTo(10, -34); c.lineTo(36, -42);
+    c.stroke();
+  } else if (expr === 'EXP-03') {
+    c.beginPath();
+    c.moveTo(-36, -26); c.lineTo(-10, -30);
+    c.moveTo(10, -30); c.lineTo(36, -26);
+    c.stroke();
+  } else {
+    c.beginPath();
+    c.moveTo(-36, -32); c.quadraticCurveTo(-22, -38, -10, -32);
+    c.moveTo(10, -32); c.quadraticCurveTo(22, -38, 36, -32);
+    c.stroke();
+  }
+
+  // Mustache for judge/organizer
+  if (role === 'judge' || role === 'organizer') {
+    c.fillStyle = '#3B2314';
+    c.beginPath();
+    c.ellipse(-11, 18, 16, 8, -0.15, 0, Math.PI * 2);
+    c.ellipse(11, 18, 16, 8, 0.15, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // MOUTH
+  c.lineWidth = 6;
+  if (expr === 'EXP-04' || expr === 'EXP-07' || expr === 'EXP-12' || expr === 'EXP-20') {
+    // Wide D-smile with white teeth!
+    c.fillStyle = '#FFFFFF';
+    c.beginPath();
+    c.moveTo(-28, 18); c.lineTo(28, 18);
+    c.arc(0, 18, 28, 0, Math.PI);
+    c.closePath(); c.fill(); c.stroke();
+  } else if (expr === 'EXP-05' || expr === 'EXP-17') {
+    c.fillStyle = '#18181C';
+    const r = expr === 'EXP-17' ? 10 + Math.sin(t * 4) * 3 : 15;
+    c.beginPath(); c.ellipse(0, 26, r * 0.85, r, 0, 0, Math.PI * 2); c.fill();
+  } else if (expr === 'EXP-06') {
+    // Wavy panic squiggle
+    c.beginPath();
+    for (let i = -22; i <= 22; i += 4) {
+      const py = 26 + Math.sin(i * 0.6 + t * 20) * 4;
+      if (i === -22) c.moveTo(i, py); else c.lineTo(i, py);
+    }
+    c.stroke();
+  } else if (expr === 'EXP-09' || expr === 'EXP-10') {
+    // Gritted teeth bar
+    c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.roundRect(-22, 18, 44, 16, 6); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(-8, 18); c.lineTo(-8, 34); c.moveTo(8, 18); c.lineTo(8, 34); c.stroke();
+  } else if (expr === 'EXP-08') {
+    // Smirk
+    c.beginPath(); c.moveTo(-16, 26); c.quadraticCurveTo(10, 32, 26, 16); c.stroke();
+  } else {
+    // Deadpan short dash
+    c.beginPath(); c.moveTo(-14, 26); c.lineTo(14, 26); c.stroke();
+  }
+
+  // Blue anime sweat drop (EXP-06)
+  if (sweat || expr === 'EXP-06') {
+    const sy = -34 + ((t * 36) % 24);
+    c.fillStyle = '#60C5FF'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(52, sy - 16);
+    c.quadraticCurveTo(64, sy + 6, 52, sy + 14);
+    c.quadraticCurveTo(40, sy + 6, 52, sy - 16);
+    c.fill(); c.stroke();
+  }
+
+  // --- 3D-STYLIZED HATS (Secondary follow-through CRV-12 + ballistic pop CRV-10) ---
+  c.save();
+  const hatY = -crvBallistic(hatPop, 180) + Math.sin(t * 15 - 0.5) * (pose === 'run' ? 4 : 0);
+  c.translate(hatPop * 85, hatY);
+  c.rotate(hatPop * 2.4);
+
+  if (role === 'organizer') {
+    // 3D Vintage Top Hat
+    c.fillStyle = '#1A1A22'; c.strokeStyle = '#09090B'; c.lineWidth = 6;
+    c.beginPath(); c.ellipse(0, -64, 72, 16, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillRect(-44, -148, 88, 86); c.strokeRect(-44, -148, 88, 86);
+    c.fillStyle = '#D4A017'; c.fillRect(-44, -84, 88, 16); // Gold ribbon
+    c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(-32, -142, 16, 54); // 3D specular sheen
+  } else if (role === 'coach') {
+    // Striped vintage cap
+    c.fillStyle = '#1D4ED8'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 6;
+    c.beginPath(); c.arc(0, -56, 62, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#E2E8F0';
+    for (let s = -40; s <= 40; s += 20) c.fillRect(s, -106, 8, 48);
+    c.fillStyle = '#1E3A8A';
+    c.beginPath(); c.ellipse(26, -54, 48, 13, 0.1, 0, Math.PI * 2); c.fill(); c.stroke();
+  } else if (role === 'felix' || role === 'felix_cut') {
+    // Cuban postman flat beret
+    c.fillStyle = '#991B1B'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 6;
+    c.beginPath(); c.ellipse(-6, -68, 66, 22, -0.12, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#1A1A1E'; c.fillRect(28, -58, 36, 10);
+  } else if (role === 'alice') {
+    // Edwardian feathered hat
+    c.fillStyle = '#F9A8D4'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 5;
+    c.beginPath(); c.ellipse(0, -64, 88, 22, -0.06, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#F472B6';
+    c.beginPath(); c.arc(0, -70, 44, Math.PI, 0); c.fill(); c.stroke();
+  }
+  c.restore(); // end hat
+  c.restore(); // end head
+
+  // --- HELD PROPS ---
+  if (prop === 'medal') {
+    c.save();
+    c.translate(0, torsoTopY + 58);
+    c.strokeStyle = '#E63946'; c.lineWidth = 10;
+    c.beginPath(); c.moveTo(-22, -48); c.lineTo(0, 0); c.lineTo(22, -48); c.stroke();
+    c.fillStyle = '#FACC15'; c.strokeStyle = '#92400E'; c.lineWidth = 6;
+    c.beginPath(); c.arc(0, 12, 26, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#FEF08A';
+    c.beginPath(); c.arc(-7, 5, 8, 0, Math.PI * 2); c.fill();
+    c.restore();
+  } else if (prop === 'clipboard') {
+    c.save();
+    c.translate(78, torsoTopY + 62); c.rotate(-0.18);
+    c.fillStyle = '#92400E'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 5;
+    c.fillRect(-34, -44, 68, 88); c.strokeRect(-34, -44, 68, 88);
+    c.fillStyle = '#FFF'; c.fillRect(-26, -34, 52, 70);
+    c.strokeStyle = '#16A34A'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(-14, 0); c.lineTo(-2, 14); c.lineTo(18, -14); c.stroke();
+    c.restore();
+  }
+
+  c.restore(); // end character
+}
+
+// --- 3D-STYLIZED PROPS ---
+function drawVintageCar(c, x, y, scale, t, opts = {}) {
+  const { broken = false, color = '#1E3A5F', driver = null, passenger = null } = opts;
+  c.save();
+  c.translate(x, y); c.scale(scale, scale);
+  const rumble = broken ? 0 : Math.sin(t * 42) * 3.5;
+  c.translate(0, rumble);
+
+  // Shadow
+  c.fillStyle = 'rgba(0,0,0,0.32)';
+  c.beginPath(); c.ellipse(0, 68, 175, 28, 0, 0, Math.PI * 2); c.fill();
+
+  // Passenger & Driver inside open convertible!
+  if (passenger) {
+    drawStickman(c, { x: -45, y: 12, scale: 0.45, t, role: passenger.role, expr: passenger.expr, pose: passenger.pose || 'wave' });
+  }
+  if (driver) {
+    drawStickman(c, { x: 42, y: 14, scale: 0.44, t, role: driver.role, expr: driver.expr, pose: 'idle' });
+  }
+
+  // Vintage 1904 car chassis
+  c.fillStyle = color; c.strokeStyle = '#1A1A1E'; c.lineWidth = 7;
+  c.beginPath();
+  c.roundRect(-165, -45, 310, 82, 18);
+  c.fill(); c.stroke();
+  // Hood
+  c.fillStyle = '#2A4E7C';
+  c.beginPath(); c.roundRect(45, -75, 115, 62, 12); c.fill(); c.stroke();
+  // Brass radiator + headlight
+  c.fillStyle = '#FACC15';
+  c.fillRect(152, -72, 18, 56); c.strokeRect(152, -72, 18, 56);
+  c.beginPath(); c.arc(176, -54, 16, 0, Math.PI * 2); c.fill(); c.stroke();
+
+  // Spoked wheels
+  for (const wx of [-102, 108]) {
+    c.save(); c.translate(wx, 42);
+    if (!broken) c.rotate(t * 14);
+    c.fillStyle = '#1E1E24'; c.beginPath(); c.arc(0, 0, 44, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#E5B85B'; c.beginPath(); c.arc(0, 0, 28, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#5C3A21'; c.lineWidth = 5;
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 4;
+      c.beginPath(); c.moveTo(-26 * Math.cos(a), -26 * Math.sin(a)); c.lineTo(26 * Math.cos(a), 26 * Math.sin(a)); c.stroke();
+    }
+    c.restore();
+  }
+
+  // Broken hood smoke & bouncing spring!
+  if (broken) {
+    for (let i = 0; i < 6; i++) {
+      const age = ((t * 1.4 + i * 0.25) % 1);
+      c.fillStyle = `rgba(40,40,48,${(1 - age) * 0.72})`;
+      c.beginPath(); c.arc(135 + Math.sin(age * 6 + i) * 28, -95 - age * 190, 24 + age * 46, 0, Math.PI * 2); c.fill();
+    }
+    // Cartoon spring popping out
+    c.strokeStyle = '#CBD5E1'; c.lineWidth = 6;
+    c.beginPath();
+    for (let s = 0; s < 7; s++) {
+      const sy = -76 - s * 14;
+      const sx = 118 + (s % 2 === 0 ? -16 : 16);
+      if (s === 0) c.moveTo(118, -72); else c.lineTo(sx, sy);
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+
+function drawPoisonBottle(c, x, y, scale, t, glow = true) {
+  c.save();
+  c.translate(x, y); c.scale(scale, scale);
+  if (glow) {
+    const gg = c.createRadialGradient(0, 0, 20, 0, 0, 230);
+    gg.addColorStop(0, 'rgba(132,255,46,0.65)');
+    gg.addColorStop(0.5, 'rgba(147,51,234,0.35)');
+    gg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gg;
+    c.beginPath(); c.arc(0, 0, 230, 0, Math.PI * 2); c.fill();
+  }
+  // Bottle glass
+  c.fillStyle = '#1E293B'; c.strokeStyle = '#0F172A'; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-85, -75, 170, 210, 32); c.fill(); c.stroke();
+  // Glowing green poison liquid
+  c.fillStyle = '#84CC16';
+  c.beginPath(); c.roundRect(-72, -18, 144, 140, 20); c.fill();
+  // Neck & Cork
+  c.fillStyle = '#334155'; c.fillRect(-34, -138, 68, 66); c.strokeRect(-34, -138, 68, 66);
+  c.fillStyle = '#B45309'; c.fillRect(-26, -168, 52, 34); c.strokeRect(-26, -168, 52, 34);
+  // Label ESTRICNINA + Skull (generous padding so text never overflows)
+  c.fillStyle = '#FEF3C7'; c.fillRect(-74, -48, 148, 134); c.strokeRect(-74, -48, 148, 134);
+  // Skull icon
+  c.fillStyle = '#111827';
+  c.beginPath(); c.arc(0, -2, 26, 0, Math.PI * 2); c.fill();
+  c.fillRect(-15, 16, 30, 15);
+  c.fillStyle = '#84CC16';
+  c.beginPath(); c.arc(-9, -4, 6.5, 0, Math.PI * 2); c.arc(9, -4, 6.5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#DC2626';
+  c.font = '900 18px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('ESTRICNINA', 0, 62, 130);
+  c.restore();
+}
+
+function drawWildDog(c, x, y, scale, t) {
+  c.save();
+  c.translate(x, y); c.scale(scale, scale);
+  const hop = Math.abs(Math.sin(t * 20)) * 22;
+  c.translate(0, -hop);
+  c.fillStyle = '#5C3A21'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 7;
+  // Body
+  c.beginPath(); c.roundRect(-65, -26, 125, 56, 26); c.fill(); c.stroke();
+  // Head
+  c.beginPath(); c.arc(62, -28, 34, 0, Math.PI * 2); c.fill(); c.stroke();
+  // Glowing red eyes!
+  c.fillStyle = '#EF4444';
+  c.beginPath(); c.arc(72, -36, 7, 0, Math.PI * 2); c.fill();
+  // Teeth
+  c.fillStyle = '#FFF';
+  c.beginPath(); c.moveTo(64, -8); c.lineTo(96, -8); c.lineTo(80, 6); c.closePath(); c.fill();
+  // Legs
+  const lp = Math.sin(t * 20) * 28;
+  c.strokeStyle = '#1A1A1E'; c.lineWidth = 9;
+  c.beginPath();
+  c.moveTo(-40, 24); c.lineTo(-48 + lp, 62);
+  c.moveTo(35, 24); c.lineTo(44 - lp, 62);
+  c.stroke();
+  c.restore();
+}
+
+function drawDiegeticSign(c, x, y, title, sub, bg = '#FEF3C7', border = '#78350F', textCol = '#1E1B18', rot = 0) {
+  c.save();
+  c.translate(x, y); c.rotate(rot);
+  // Auto-size board dynamically from measured text so text NEVER overflows!
+  c.font = '900 54px Georgia, serif';
+  const titleW = c.measureText(title).width;
+  let subW = 0;
+  if (sub) {
+    c.font = '800 36px Arial, sans-serif';
+    subW = c.measureText(sub).width;
+  }
+  const boardW = Math.min(860, Math.max(360, Math.ceil(Math.max(titleW, subW)) + 130));
+  const boardH = sub ? 204 : 152;
+  const postOff = boardW * 0.32;
+
+  // Posts
+  c.fillStyle = '#5C3A21'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 7;
+  c.fillRect(-postOff - 13, boardH / 2 - 15, 26, 280); c.strokeRect(-postOff - 13, boardH / 2 - 15, 26, 280);
+  c.fillRect(postOff - 13, boardH / 2 - 15, 26, 280); c.strokeRect(postOff - 13, boardH / 2 - 15, 26, 280);
+  // Board
+  c.fillStyle = bg;
+  c.beginPath(); c.roundRect(-boardW / 2, -boardH / 2, boardW, boardH, 22); c.fill();
+  c.strokeStyle = border; c.lineWidth = 12; c.stroke();
+  c.fillStyle = textCol;
+  c.font = '900 54px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(title, 0, sub ? -30 : 0, boardW - 84);
+  if (sub) {
+    c.font = '800 36px Arial, sans-serif';
+    c.fillStyle = '#B91C1C';
+    c.fillText(sub, 0, 38, boardW - 84);
+  }
+  c.restore();
+}
+
+// --- 48 UNIQUE SCENE RENDERERS ---
+function renderScene(c, sceneId, u, t) {
+  // u = normalized scene progress [0..1]
+  c.save();
+
+  // Apply subtle continuous 3D camera motion (CAM-01..08)
+  const zoomIn = (amt = 0.12) => {
+    const sc = 1 + amt * crvSCurve(u);
+    c.translate(W / 2, H / 2); c.scale(sc, sc); c.translate(-W / 2, -H / 2);
+  };
+  const zoomOut = (amt = 0.18) => {
+    const sc = 1 + amt * (1 - crvWhipOut(u));
+    c.translate(W / 2, H / 2); c.scale(sc, sc); c.translate(-W / 2, -H / 2);
+  };
+  const shake = (amp = 18) => {
+    c.translate(crvDampedShake(u, amp, 44, 6), crvDampedShake(u + 0.1, amp * 0.7, 38, 6));
+  };
+
+  switch (sceneId) {
+    // ===== BLOCO 1: HISTÓRIA ABSURDA =====
+    case 1: { // Hicks carried across finish line!
+      zoomIn(0.10);
+      drawStadium(c, t, { showTape: true, tapeBreak: clamp((u - 0.35) / 0.45), confetti: true });
+      const cx = lerp(380, 620, crvWhipOut(u));
+      drawStickman(c, { x: cx - 155, y: 1465, scale: 1.05, t, role: 'coach', expr: 'EXP-09', pose: 'run' });
+      drawStickman(c, { x: cx + 155, y: 1465, scale: 1.05, t, role: 'coach', expr: 'EXP-09', pose: 'run' });
+      drawStickman(c, { x: cx, y: 1385, scale: 1.12, t, role: 'hicks', expr: 'EXP-05', pose: 'carried', tilt: Math.sin(t * 14) * 0.08 });
+      break;
+    }
+    case 2: { // Close-up pouring rat poison into mouth
+      zoomIn(0.14);
+      drawDirtRoad(c, t, { mood: 'dust', speed: 0, dustLevel: 0.3 });
+      drawStickman(c, { x: 460, y: 1520, scale: 1.85, t, role: 'hicks', expr: 'EXP-09', pose: 'kneel' });
+      drawPoisonBottle(c, 690, 960, 1.15 * crvOvershoot(clamp(u * 2.2)), t, true);
+      // Green poison drops pouring
+      c.fillStyle = '#84CC16';
+      for (let i = 0; i < 4; i++) {
+        const py = 1040 + ((u * 260 + i * 45) % 160);
+        c.beginPath(); c.arc(570 - i * 16, py, 14, 0, Math.PI * 2); c.fill();
+      }
+      break;
+    }
+    case 3: { // Hicks collapsed deadpan + Gold medal drops onto chest
+      zoomOut(0.12);
+      drawStadium(c, t, { showTape: false, crowdBounce: 0.4 });
+      drawStickman(c, { x: 540, y: 1480, scale: 1.45, t, role: 'hicks', expr: 'EXP-03', pose: 'sit', tilt: -0.25 });
+      const my = lerp(380, 1265, crvOvershoot(clamp(u * 1.6)));
+      c.save(); c.translate(540, my);
+      c.fillStyle = '#FACC15'; c.strokeStyle = '#92400E'; c.lineWidth = 10;
+      c.beginPath(); c.arc(0, 0, 68, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#FFF'; c.font = '900 44px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('1º', 0, 2);
+      c.restore();
+      break;
+    }
+    case 4: { // Fred Lorz stepping out of car waving smugly
+      zoomIn(0.08);
+      drawStadium(c, t, { crowdBounce: 0.8 });
+      const carX = lerp(-120, 480, crvWhipOut(u));
+      drawVintageCar(c, carX, 1340, 1.35, t, {
+        driver: { role: 'coach', expr: 'EXP-02' },
+        passenger: { role: 'lorz', expr: 'EXP-08', pose: 'wave' }
+      });
+      break;
+    }
+
+    // ===== BLOCO 2: ANO. LUGAR. HORA =====
+    case 5: { // 1904. St. Louis, EUA
+      zoomOut(0.16);
+      drawStadium(c, t, { crowdBounce: 0.5 });
+      const sc = crvOvershoot(clamp(u * 2.2));
+      c.save(); c.translate(W / 2, 920); c.scale(sc, sc);
+      drawDiegeticSign(c, 0, 0, 'ST. LOUIS • 1904', 'JOGOS OLÍMPICOS', '#FEF3C7', '#78350F', '#1E1B18', -0.03);
+      c.restore();
+      break;
+    }
+    case 6: { // 15:03 Giant Stadium Clock
+      zoomIn(0.12);
+      drawStadium(c, t, { mood: 'heat', crowdBounce: 0.2 });
+      const sc = crvOvershoot(clamp(u * 2.4));
+      c.save(); c.translate(W / 2, 900); c.scale(sc, sc);
+      c.fillStyle = '#FFFDF5'; c.strokeStyle = '#3B2314'; c.lineWidth = 22;
+      c.beginPath(); c.arc(0, 0, 240, 0, Math.PI * 2); c.fill(); c.stroke();
+      for (let h = 0; h < 12; h++) {
+        const a = (h / 12) * Math.PI * 2 - Math.PI / 2;
+        c.strokeStyle = '#1E1B18'; c.lineWidth = 10;
+        c.beginPath(); c.moveTo(Math.cos(a) * 185, Math.sin(a) * 185); c.lineTo(Math.cos(a) * 212, Math.sin(a) * 212); c.stroke();
+      }
+      // 3:03 hands snapping into place
+      const minAng = lerp(-Math.PI / 2 - 0.5, -Math.PI / 2 + 0.32, crvOvershoot(u));
+      c.strokeStyle = '#1A1A1E'; c.lineWidth = 18; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(135, 0); c.stroke(); // 3h
+      c.strokeStyle = '#DC2626'; c.lineWidth = 12;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(minAng) * 175, Math.sin(minAng) * 175); c.stroke();
+      c.fillStyle = '#1A1A1E'; c.font = '900 54px Arial'; c.textAlign = 'center';
+      c.fillText('15:03', 0, 125);
+      c.restore();
+      break;
+    }
+    case 7: { // 32°C Thermometer bursting red
+      drawDirtRoad(c, t, { mood: 'heat', speed: 0, heatWave: true });
+      const mercury = crvExpoIn(clamp(u * 1.25));
+      c.save(); c.translate(W / 2, 920);
+      c.fillStyle = '#FFF'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 12;
+      c.beginPath(); c.roundRect(-55, -340, 110, 560, 55); c.fill(); c.stroke();
+      c.beginPath(); c.arc(0, 230, 96, 0, Math.PI * 2); c.fill(); c.stroke();
+      // Rising red mercury
+      c.fillStyle = '#EF4444';
+      const mh = lerp(120, 520, mercury);
+      c.beginPath(); c.roundRect(-30, 210 - mh, 60, mh + 20, 30); c.fill();
+      c.beginPath(); c.arc(0, 230, 74, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#FFF'; c.strokeStyle = '#000'; c.lineWidth = 12;
+      c.font = '900 112px Arial'; c.textAlign = 'center';
+      c.strokeText('32°C', 0, -400); c.fillText('32°C', 0, -400);
+      c.restore();
+      break;
+    }
+    case 8: { // 32 runners start in dust cloud
+      shake(14);
+      drawDirtRoad(c, t, { mood: 'day', speed: 2.2, dustLevel: 0.55 });
+      const roles = ['hicks', 'lorz', 'felix', 'taunyane', 'hicks', 'lorz'];
+      for (let i = 0; i < 6; i++) {
+        const rx = 200 + i * 135 + Math.sin(i * 3) * 20;
+        const ry = 1260 + (i % 2) * 140 + u * 160;
+        drawStickman(c, { x: rx, y: ry, scale: 0.72 + (i % 2) * 0.2, t: t + i * 0.2, role: roles[i], expr: 'EXP-01', pose: 'run' });
+      }
+      break;
+    }
+    case 9: { // Organizer with top hat & evil smirk
+      zoomIn(0.14);
+      drawDirtRoad(c, t, { mood: 'day', speed: 0 });
+      drawStickman(c, { x: 540, y: 1460, scale: 1.65, t, role: 'organizer', expr: 'EXP-07', pose: 'idle', prop: 'clipboard' });
+      break;
+    }
+    case 10: { // Aerial road + 1 tiny water well in 40 km
+      zoomOut(0.16);
+      drawDirtRoad(c, t, { mood: 'heat', aerial: true, speed: 0 });
+      // Tiny lone water well pulsing
+      const pulse = 1 + Math.sin(t * 14) * 0.12;
+      c.save(); c.translate(540, 1020); c.scale(pulse, pulse);
+      c.strokeStyle = '#38BDF8'; c.lineWidth = 10;
+      c.beginPath(); c.arc(0, 0, 120 + (u * 80) % 80, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#78716C'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 7;
+      c.fillRect(-55, -20, 110, 75); c.strokeRect(-55, -20, 110, 75);
+      c.fillStyle = '#0EA5E9'; c.beginPath(); c.ellipse(0, -20, 55, 18, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#FFF'; c.strokeStyle = '#000'; c.lineWidth = 10;
+      c.font = '900 52px Arial'; c.textAlign = 'center';
+      c.strokeText('1 POÇO / 40 KM', 0, -90); c.fillText('1 POÇO / 40 KM', 0, -90);
+      c.restore();
+      break;
+    }
+    case 11: { // Organizer ticking clipboard while runner faints behind!
+      drawDirtRoad(c, t, { mood: 'heat', speed: 0, heatWave: true });
+      drawStickman(c, { x: 250, y: 1290 + u * 80, scale: 0.85, t, role: 'hicks', expr: 'EXP-22', pose: 'fall', tilt: u * 1.4 });
+      drawStickman(c, { x: 660, y: 1470, scale: 1.5, t, role: 'organizer', expr: 'EXP-08', pose: 'idle', prop: 'clipboard' });
+      break;
+    }
+
+    // ===== BLOCO 3: O PROBLEMA CRESCE =====
+    case 12: { // Press cars whipping past raising huge dust
+      drawDirtRoad(c, t, { mood: 'dust', speed: 3.5, dustLevel: 0.8 });
+      drawStickman(c, { x: 320, y: 1430, scale: 1.0, t, role: 'hicks', expr: 'EXP-06', pose: 'run', sweat: true });
+      drawVintageCar(c, lerp(-250, 1300, u), 1320, 1.45, t, { color: '#374151', driver: { role: 'coach', expr: 'EXP-04' } });
+      break;
+    }
+    case 13: { // Coughing in thick brown dust
+      shake(10);
+      drawDirtRoad(c, t, { mood: 'dust', speed: 1, dustLevel: 1.0 });
+      drawStickman(c, { x: 380, y: 1460, scale: 1.4, t, role: 'hicks', expr: 'EXP-06', pose: 'kneel', sweat: true });
+      drawStickman(c, { x: 700, y: 1480, scale: 1.35, t: t + 0.3, role: 'taunyane', expr: 'EXP-09', pose: 'kneel' });
+      break;
+    }
+    case 14: { // Half dropping like dominoes
+      drawDirtRoad(c, t, { mood: 'dust', speed: 0.4, dustLevel: 0.45 });
+      for (let i = 0; i < 4; i++) {
+        const drop = crvWhipOut(clamp((u - i * 0.16) * 2.5));
+        drawStickman(c, { x: 180 + i * 240, y: 1380 + drop * 90, scale: 0.95, t, role: i % 2 ? 'hicks' : 'coach', expr: 'EXP-22', pose: 'fall', tilt: drop * 1.45 });
+      }
+      break;
+    }
+    case 15: { // Félix Carvajal arrives in long dress pants!
+      zoomIn(0.10);
+      drawDirtRoad(c, t, { mood: 'day', speed: 0 });
+      drawStickman(c, { x: 540, y: 1480, scale: 1.55, t, role: 'felix', expr: 'EXP-04', pose: 'idle' });
+      break;
+    }
+    case 16: { // Giant scissors SNIP-SNIP cutting trousers into shorts!
+      shake(u > 0.45 ? 12 : 0);
+      drawDirtRoad(c, t, { mood: 'day', speed: 0 });
+      const cut = u > 0.45;
+      drawStickman(c, { x: 500, y: 1490, scale: 1.58, t, role: cut ? 'felix_cut' : 'felix', expr: cut ? 'EXP-04' : 'EXP-01', pose: 'idle' });
+      // Giant Scissors animated
+      c.save(); c.translate(lerp(820, 560, crvWhipOut(clamp(u * 2))), 1340);
+      const openA = cut ? 0.05 : 0.45;
+      c.strokeStyle = '#94A3B8'; c.lineWidth = 22; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(-140, -140 * openA); c.stroke();
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(-140, 140 * openA); c.stroke();
+      c.strokeStyle = '#1E293B'; c.lineWidth = 14;
+      c.beginPath(); c.arc(46, -28, 28, 0, Math.PI * 2); c.arc(46, 28, 28, 0, Math.PI * 2); c.stroke();
+      c.restore();
+      if (cut) {
+        c.fillStyle = '#FFF'; c.strokeStyle = '#000'; c.lineWidth = 12;
+        c.font = '900 84px Arial'; c.textAlign = 'center';
+        c.strokeText('SNIP!', 760, 1150); c.fillText('SNIP!', 760, 1150);
+      }
+      break;
+    }
+    case 17: { // Félix happily skipping past exhausted runners
+      drawDirtRoad(c, t, { mood: 'day', speed: 2.5 });
+      drawStickman(c, { x: 240 - u * 120, y: 1350, scale: 0.9, t, role: 'hicks', expr: 'EXP-03', pose: 'kneel' });
+      drawStickman(c, { x: lerp(280, 740, u), y: 1460, scale: 1.35, t, role: 'felix_cut', expr: 'EXP-04', pose: 'run' });
+      break;
+    }
+    case 18: { // Félix gets hungry
+      zoomIn(0.14);
+      drawOrchard(c, t);
+      drawStickman(c, { x: 460, y: 1470, scale: 1.5, t, role: 'felix_cut', expr: 'EXP-06', pose: 'cramps', sweat: true });
+      break;
+    }
+    case 19: { // Eating rotten apples in orchard + flies
+      drawOrchard(c, t);
+      drawStickman(c, { x: 520, y: 1470, scale: 1.5, t, role: 'felix_cut', expr: 'EXP-04', pose: 'idle' });
+      // Giant rotten apple in hand
+      c.save(); c.translate(640, 1160);
+      c.fillStyle = '#84A92C'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 7;
+      c.beginPath(); c.arc(0, 0, 48, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#6B2FA0'; c.beginPath(); c.arc(14, 10, 18, 0, Math.PI * 2); c.fill();
+      // Buzzing flies
+      for (let f = 0; f < 4; f++) {
+        const fx = Math.cos(t * 14 + f * 2) * 75, fy = Math.sin(t * 18 + f * 3) * 55;
+        c.fillStyle = '#111'; c.beginPath(); c.arc(fx, fy, 7, 0, Math.PI * 2); c.fill();
+      }
+      c.restore();
+      break;
+    }
+    case 20: { // Green nausea shader rising up Félix's face (EXP-13 variant!)
+      zoomIn(0.18);
+      drawOrchard(c, t);
+      drawStickman(c, {
+        x: 540, y: 1520, scale: 1.85, t, role: 'felix_cut',
+        expr: 'EXP-09', pose: 'cramps',
+        headTint: { color: '#65D430', level: crvSCurve(u) }
+      });
+      break;
+    }
+    case 21: { // Taking a nap under the apple tree snoring (EXP-17)
+      zoomOut(0.10);
+      drawOrchard(c, t);
+      drawStickman(c, { x: 640, y: 1480, scale: 1.35, t, role: 'felix_cut', expr: 'EXP-17', pose: 'sleep', tilt: -0.4 });
+      c.fillStyle = '#FFF'; c.strokeStyle = '#000'; c.lineWidth = 10;
+      c.font = '900 72px Arial';
+      for (let z = 0; z < 3; z++) {
+        const zx = 660 + z * 55, zy = 1040 - z * 65 - ((t * 60) % 40);
+        c.strokeText('Z', zx, zy); c.fillText('Z', zx, zy);
+      }
+      break;
+    }
+    case 22: { // Len Taunyane running strong
+      drawDirtRoad(c, t, { mood: 'day', speed: 2.8 });
+      drawStickman(c, { x: 540, y: 1450, scale: 1.45, t, role: 'taunyane', expr: 'EXP-01', pose: 'run' });
+      break;
+    }
+    case 23: { // Chased by wild red-eyed dogs!
+      shake(14);
+      drawDirtRoad(c, t, { mood: 'day', speed: 3.4, dustLevel: 0.4 });
+      drawStickman(c, { x: 700, y: 1450, scale: 1.35, t: t * 1.4, role: 'taunyane', expr: 'EXP-05', pose: 'run', sweat: true });
+      drawWildDog(c, 340 + u * 90, 1420, 1.25, t);
+      drawWildDog(c, 190 + u * 90, 1465, 1.15, t + 0.2);
+      break;
+    }
+    case 24: { // Aerial zigzag 2 km off-course!
+      drawDirtRoad(c, t, { mood: 'day', aerial: true, speed: 0 });
+      // Dashed zigzag trail off the road
+      c.strokeStyle = '#FFF'; c.lineWidth = 14; c.setLineDash([28, 22]);
+      c.beginPath();
+      c.moveTo(540, 1520); c.lineTo(740, 1280); c.lineTo(360, 1080); c.lineTo(860, 860);
+      c.stroke(); c.setLineDash([]);
+      const px = lerp(540, 860, u), py = lerp(1520, 860, u);
+      drawStickman(c, { x: px, y: py, scale: 0.72, t: t * 1.8, role: 'taunyane', expr: 'EXP-06', pose: 'run' });
+      drawWildDog(c, px - 120, py + 70, 0.7, t);
+      break;
+    }
+    case 25: { // Favorite Fred Lorz at KM 14
+      drawDirtRoad(c, t, { mood: 'day', speed: 2.0 });
+      drawDiegeticSign(c, 810, 1060, 'KM 14', '', '#FEF3C7', '#5C3A21', '#111', 0.05);
+      drawStickman(c, { x: 420, y: 1460, scale: 1.45, t, role: 'lorz', expr: 'EXP-08', pose: 'run' });
+      break;
+    }
+    case 26: { // Fred cramps and quits
+      shake(10);
+      drawDirtRoad(c, t, { mood: 'day', speed: 0 });
+      drawStickman(c, { x: 540, y: 1470, scale: 1.5, t, role: 'lorz', expr: 'EXP-09', pose: 'cramps', sweat: true });
+      break;
+    }
+    case 27: { // Fred hops into car grinning
+      zoomIn(0.10);
+      drawDirtRoad(c, t, { mood: 'day', speed: 0.5 });
+      drawVintageCar(c, 540, 1340, 1.45, t, {
+        driver: { role: 'coach', expr: 'EXP-02' },
+        passenger: { role: 'lorz', expr: 'EXP-07', pose: 'cheer' }
+      });
+      break;
+    }
+    case 28: { // Car zooms past exhausted runners waving!
+      drawDirtRoad(c, t, { mood: 'dust', speed: 4.0, dustLevel: 0.65 });
+      drawStickman(c, { x: 220, y: 1460, scale: 1.1, t, role: 'hicks', expr: 'EXP-05', pose: 'run' });
+      drawVintageCar(c, lerp(280, 960, crvWhipOut(u)), 1340, 1.38, t, {
+        driver: { role: 'coach', expr: 'EXP-04' },
+        passenger: { role: 'lorz', expr: 'EXP-08', pose: 'wave' }
+      });
+      break;
+    }
+    case 29: { // Car breaks down with smoke & spring!
+      shake(16);
+      drawStadium(c, t, { crowdBounce: 0.2 });
+      drawVintageCar(c, 500, 1340, 1.45, t, {
+        broken: true,
+        driver: { role: 'coach', expr: 'EXP-06' },
+        passenger: { role: 'lorz', expr: 'EXP-05', pose: 'panic' }
+      });
+      break;
+    }
+    case 30: { // Fred jogs fresh into stadium
+      drawStadium(c, t, { showTape: true, tapeBreak: clamp((u - 0.5) * 2), crowdBounce: 0.9 });
+      drawStickman(c, { x: lerp(260, 680, u), y: 1465, scale: 1.38, t, role: 'lorz', expr: 'EXP-04', pose: 'run' });
+      break;
+    }
+    case 31: { // Crowd explodes cheering + confetti
+      zoomOut(0.14);
+      drawStadium(c, t, { crowdBounce: 1.4, confetti: true });
+      drawStickman(c, { x: 540, y: 1465, scale: 1.5, t, role: 'lorz', expr: 'EXP-04', pose: 'cheer' });
+      break;
+    }
+    case 32: { // Photo with President's daughter + Vintage Flash Freeze!
+      drawStadium(c, t, { crowdBounce: 0.6 });
+      drawStickman(c, { x: 420, y: 1465, scale: 1.42, t, role: 'lorz', expr: 'EXP-08', pose: 'idle' });
+      drawStickman(c, { x: 660, y: 1465, scale: 1.38, t, role: 'alice', expr: 'EXP-04', pose: 'idle' });
+      // White vintage flash at u = 0.45..0.75
+      if (u > 0.42 && u < 0.78) {
+        const a = 1 - Math.abs((u - 0.56) / 0.22);
+        c.fillStyle = `rgba(255,255,255,${clamp(a, 0, 0.92)})`;
+        c.fillRect(0, 0, W, H);
+      }
+      break;
+    }
+    case 33: { // Pull-back: crowd pointing angrily at smoking car!
+      zoomOut(0.20);
+      drawStadium(c, t, { crowdBounce: 0.2 });
+      drawVintageCar(c, 740, 1280, 1.05, t, { broken: true });
+      drawStickman(c, { x: 240, y: 1480, scale: 1.2, t, role: 'judge', expr: 'EXP-10', pose: 'point' });
+      drawStickman(c, { x: 470, y: 1480, scale: 1.25, t, role: 'lorz', expr: 'EXP-06', pose: 'idle', sweat: true });
+      break;
+    }
+    case 34: { // Fred 4th-wall deadpan shrug (ACT-06 + EXP-03)
+      zoomIn(0.10);
+      drawStadium(c, t, { crowdBounce: 0 });
+      drawStickman(c, { x: 540, y: 1500, scale: 1.8, t, role: 'lorz', expr: 'EXP-03', pose: 'shrug', eyelidDrop: crvSCurve(u) * 0.55 });
+      break;
+    }
+    case 35: { // Angry judge yanks Fred off-screen with cane hook!
+      drawStadium(c, t, { crowdBounce: 0.3 });
+      const pullX = lerp(540, 1280, crvExpoIn(u));
+      drawStickman(c, { x: 300, y: 1470, scale: 1.38, t, role: 'judge', expr: 'EXP-10', pose: 'point' });
+      drawStickman(c, { x: pullX, y: 1470, scale: 1.38, t, role: 'lorz', expr: 'EXP-05', pose: 'fall', tilt: u * 0.8 });
+      // Vaudeville cane hook
+      c.strokeStyle = '#92400E'; c.lineWidth = 18;
+      c.beginPath(); c.moveTo(pullX + 350, 1240); c.lineTo(pullX + 20, 1240);
+      c.arc(pullX - 15, 1240, 35, 0, Math.PI, true); c.stroke();
+      break;
+    }
+
+    // ===== BLOCO 4: A VIRADA =====
+    case 36: { // Dramatic silhouette of real leader Thomas Hicks
+      zoomIn(0.14);
+      drawSkyAndClouds(c, t, 'sunset');
+      c.fillStyle = '#4A2C2A'; c.fillRect(0, 1080, W, H - 1080);
+      // Golden backlight halo
+      const bg = c.createRadialGradient(540, 1180, 40, 540, 1180, 520);
+      bg.addColorStop(0, 'rgba(255,220,110,0.85)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = bg; c.fillRect(0, 500, W, 1200);
+      drawStickman(c, { x: 540, y: 1480, scale: 1.48, t: t * 0.5, role: 'hicks', expr: 'EXP-22', pose: 'run', tilt: Math.sin(t * 4) * 0.14 });
+      break;
+    }
+    case 37: { // SIGNATURE TRN-03 PUPIL-PORTAL IRIS ZOOM into Flashback!
+      if (u < 0.65) {
+        // Exponential zoom into Hicks's pupil!
+        const z = 1 + crvExpoIn(u / 0.65) * 10;
+        c.save();
+        c.translate(W / 2, H / 2); c.scale(z, z); c.translate(-540, -1080);
+        drawDirtRoad(c, t, { mood: 'dust', speed: 0 });
+        drawStickman(c, { x: 540, y: 1450, scale: 1.5, t, role: 'hicks', expr: 'EXP-05', pose: 'kneel', sweat: true });
+        c.restore();
+      } else {
+        // Iris opens from black pupil into dark flashback!
+        const r = crvWhipOut((u - 0.65) / 0.35) * 1250;
+        c.fillStyle = '#0D0E14'; c.fillRect(0, 0, W, H);
+        c.save();
+        c.beginPath(); c.arc(W / 2, H / 2, r, 0, Math.PI * 2); c.clip();
+        drawDirtRoad(c, t, { mood: 'twist', speed: 0 });
+        drawStickman(c, { x: 540, y: 1490, scale: 1.55, t, role: 'hicks', expr: 'EXP-22', pose: 'kneel', sweat: true });
+        c.restore();
+      }
+      break;
+    }
+    case 38: { // 1904: SEM REGRAS red ink stamp slam! (auto-sized box with generous padding)
+      shake(u > 0.2 ? 22 : 0);
+      drawDirtRoad(c, t, { mood: 'twist', speed: 0 });
+      drawStickman(c, { x: 540, y: 1500, scale: 1.35, t, role: 'hicks', expr: 'EXP-22', pose: 'kneel' });
+      const sc = lerp(2.4, 1.0, crvOvershoot(clamp(u * 2.5)));
+      c.save(); c.translate(W / 2, 860); c.rotate(-0.11); c.scale(sc, sc);
+      const stampTxt = '1904: SEM REGRAS';
+      c.font = '900 58px Arial';
+      const tw = c.measureText(stampTxt).width;
+      const boxW = Math.min(880, Math.ceil(tw) + 120);
+      const boxH = 176;
+      c.strokeStyle = '#EF4444'; c.lineWidth = 16;
+      c.fillStyle = 'rgba(239,68,68,0.18)';
+      c.beginPath(); c.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 24); c.fill(); c.stroke();
+      c.fillStyle = '#EF4444'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(stampTxt, 0, 2, boxW - 76);
+      c.restore();
+      break;
+    }
+    case 39: { // Two manic coaches (EXP-12) holding glowing bottle
+      zoomIn(0.12);
+      drawDirtRoad(c, t, { mood: 'twist', speed: 0 });
+      drawStickman(c, { x: 340, y: 1490, scale: 1.48, t, role: 'coach', expr: 'EXP-12', pose: 'idle' });
+      drawStickman(c, { x: 740, y: 1490, scale: 1.48, t, role: 'coach', expr: 'EXP-12', pose: 'idle', flipX: true });
+      drawPoisonBottle(c, 540, 1020 - Math.sin(t * 8) * 14, 0.85, t, true);
+      break;
+    }
+    case 40: { // Macro neon ESTRICNINA skull bottle
+      zoomIn(0.22);
+      drawSkyAndClouds(c, t, 'twist');
+      drawPoisonBottle(c, W / 2, 920, 2.25 * crvOvershoot(clamp(u * 2)), t, true);
+      break;
+    }
+    case 41: { // Cracking raw egg over spoon
+      drawSkyAndClouds(c, t, 'twist');
+      // Silver spoon
+      c.fillStyle = '#CBD5E1'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 10;
+      c.beginPath(); c.ellipse(540, 1260, 190, 58, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillRect(720, 1244, 360, 32); c.strokeRect(720, 1244, 360, 32);
+      // Cracking egg shells
+      const crack = crvWhipOut(clamp(u * 1.8));
+      c.fillStyle = '#FEF3C7';
+      c.save(); c.translate(540 - crack * 55, 820); c.rotate(-crack * 0.55);
+      c.beginPath(); c.arc(0, 0, 105, Math.PI * 0.5, Math.PI * 1.5); c.closePath(); c.fill(); c.stroke();
+      c.restore();
+      c.save(); c.translate(540 + crack * 55, 820); c.rotate(crack * 0.55);
+      c.beginPath(); c.arc(0, 0, 105, -Math.PI * 0.5, Math.PI * 0.5); c.closePath(); c.fill(); c.stroke();
+      c.restore();
+      // Falling translucent egg white + golden yolk
+      const ey = lerp(880, 1240, crvExpoIn(u));
+      c.fillStyle = 'rgba(255,255,255,0.75)';
+      c.beginPath(); c.ellipse(540, ey, 46, 72, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#F59E0B';
+      c.beginPath(); c.arc(540, ey + 15, 34, 0, Math.PI * 2); c.fill();
+      break;
+    }
+    case 42: { // Hicks collapses again -> double dose!
+      shake(12);
+      drawDirtRoad(c, t, { mood: 'twist', speed: 0 });
+      drawStickman(c, { x: 460, y: 1520, scale: 1.48, t, role: 'hicks', expr: 'EXP-06', pose: 'kneel', sweat: true });
+      drawStickman(c, { x: 760, y: 1490, scale: 1.42, t, role: 'coach', expr: 'EXP-12', pose: 'point', flipX: true });
+      c.fillStyle = '#84CC16'; c.strokeStyle = '#000'; c.lineWidth = 10;
+      c.font = '900 84px Arial'; c.textAlign = 'center';
+      c.strokeText('2× DOSE!', 540, 740); c.fillText('2× DOSE!', 540, 740);
+      break;
+    }
+    case 43: { // Brandy + spinning hypnotic spiral eyes (EXP-15!)
+      zoomIn(0.18);
+      drawSkyAndClouds(c, t, 'twist');
+      drawStickman(c, { x: 540, y: 1560, scale: 2.15, t, role: 'hicks', expr: 'EXP-15', pose: 'idle' });
+      // Brandy bottle pouring from top-right
+      c.save(); c.translate(770, 820); c.rotate(-2.1);
+      c.fillStyle = '#78350F'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 8;
+      c.beginPath(); c.roundRect(-48, -110, 96, 190, 20); c.fill(); c.stroke();
+      c.fillRect(-20, -170, 40, 64); c.strokeRect(-20, -170, 40, 64);
+      c.restore();
+      break;
+    }
+    case 44: { // Psychedelic Hallucination POV (CAM-06)
+      drawSkyAndClouds(c, t, 'trippy');
+      // Wavy warped psychedelic road
+      for (let i = 0; i < 18; i++) {
+        const y = 700 + i * 70;
+        const wave = Math.sin(t * 9 + i * 0.65) * (40 + i * 12);
+        c.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(250,204,21,0.28)';
+        c.beginPath(); c.ellipse(W / 2 + wave, y, 80 + i * 32, 26, 0, 0, Math.PI * 2); c.fill();
+      }
+      // Floating glowing finish banner wavering in distance (auto-sized!)
+      c.save(); c.translate(W / 2 + Math.sin(t * 7) * 90, 640 + Math.cos(t * 5) * 40);
+      c.font = '900 46px Arial';
+      const bw = Math.ceil(c.measureText('CHEGADA?!').width) + 110;
+      c.fillStyle = '#E63946'; c.strokeStyle = '#FFF'; c.lineWidth = 8;
+      c.beginPath(); c.roundRect(-bw / 2, -48, bw, 96, 14); c.fill(); c.stroke();
+      c.fillStyle = '#FFF'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('CHEGADA?!', 0, 2, bw - 50);
+      c.restore();
+      break;
+    }
+    case 45: { // Carried through the air back in the stadium!
+      drawStadium(c, t, { showTape: true, tapeBreak: 0, crowdBounce: 1.1 });
+      const cx = lerp(280, 560, u);
+      drawStickman(c, { x: cx - 155, y: 1465, scale: 1.12, t, role: 'coach', expr: 'EXP-09', pose: 'run' });
+      drawStickman(c, { x: cx + 155, y: 1465, scale: 1.12, t, role: 'coach', expr: 'EXP-09', pose: 'run' });
+      drawStickman(c, { x: cx, y: 1365, scale: 1.15, t, role: 'hicks', expr: 'EXP-15', pose: 'carried' });
+      break;
+    }
+    case 46: { // Ground-level slow-mo macro: feet pedaling in air! (CAM-07 + CAM-10)
+      drawStadium(c, t * 0.35, { showTape: true, tapeBreak: crvSCurve(u), crowdBounce: 0.5 });
+      c.save();
+      c.translate(W / 2, H * 0.55); c.scale(1.65, 1.65); c.translate(-W / 2, -1330);
+      drawStickman(c, { x: 540, y: 1315, scale: 1.15, t: t * 0.45, role: 'hicks', expr: 'EXP-15', pose: 'carried' });
+      // Floating indicator arrow showing air gap under feet!
+      c.strokeStyle = '#FACC15'; c.lineWidth = 6; c.setLineDash([12, 10]);
+      c.beginPath(); c.moveTo(430, 1410); c.lineTo(650, 1410); c.stroke(); c.setLineDash([]);
+      c.restore();
+      break;
+    }
+    case 47: { // Collapsed on stretcher + panicking doctors (EXP-06)
+      shake(8);
+      drawStadium(c, t, { crowdBounce: 0.2 });
+      // Stretcher
+      c.fillStyle = '#F8FAFC'; c.strokeStyle = '#1A1A1E'; c.lineWidth = 8;
+      c.fillRect(220, 1380, 640, 46); c.strokeRect(220, 1380, 640, 46);
+      drawStickman(c, { x: 250, y: 1455, scale: 1.15, t, role: 'doctor', expr: 'EXP-06', pose: 'panic', sweat: true });
+      drawStickman(c, { x: 830, y: 1455, scale: 1.15, t, role: 'doctor', expr: 'EXP-06', pose: 'panic', sweat: true });
+      drawStickman(c, { x: 540, y: 1425, scale: 1.15, t, role: 'hicks', expr: 'EXP-22', pose: 'sleep', tilt: -0.55 });
+      break;
+    }
+    case 48: { // FINAL PUNCHLINE: Official Olympic Gold Medal + Deadpan Blink (EXP-03 + TRN-09)
+      zoomIn(0.12);
+      drawStadium(c, t, { crowdBounce: 1.2, confetti: true });
+      const blinkNow = u > 0.56 && u < 0.68;
+      drawStickman(c, {
+        x: 540, y: 1580, scale: 2.1, t,
+        role: 'hicks', expr: 'EXP-03', pose: 'idle',
+        blinkOverride: blinkNow, prop: 'medal'
+      });
+      // Sparkle star on gold medal!
+      const sp = 0.5 + 0.5 * Math.sin(t * 18);
+      c.save(); c.translate(540, 1175); c.scale(sp, sp);
+      c.fillStyle = '#FFFDE7';
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const r = i % 2 === 0 ? 58 : 16;
+        if (i === 0) c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      c.closePath(); c.fill();
+      c.restore();
+      break;
+    }
+  }
+  c.restore();
+}
+
+// --- SUBTITLES (SUB-01: Bottom-Center, 1-3 words chunked, White + Thick Black Stroke) ---
+function drawSubtitles(c, scene, u) {
+  const words = scene.text.split(/\s+/);
+  // Split into chunks of 2-3 words so text pops briskly across the 1.2s scene!
+  const chunks = [];
+  for (let i = 0; i < words.length; i += 2) {
+    if (words.length - i === 3) { chunks.push(words.slice(i, i + 3).join(' ')); break; }
+    chunks.push(words.slice(i, i + 2).join(' '));
+  }
+  const idx = Math.min(chunks.length - 1, Math.floor(u * chunks.length));
+  const chunkU = (u * chunks.length) - idx;
+  const pop = lerp(0.92, 1.0, crvOvershoot(clamp(chunkU * 5)));
+  const txt = chunks[idx] || '';
+
+  c.save();
+  c.translate(W / 2, H * 0.77);
+  c.scale(pop, pop);
+  c.font = '900 72px "Segoe UI", "Arial Black", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  c.miterLimit = 2;
+  // Soft drop shadow
+  c.shadowColor = 'rgba(0,0,0,0.65)';
+  c.shadowBlur = 14;
+  c.shadowOffsetY = 6;
+  // Thick black outer stroke (SUB-01)
+  c.strokeStyle = '#000000';
+  c.lineWidth = 18;
+  c.strokeText(txt, 0, 0, W - 120);
+  // Pure white fill
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+  c.fillStyle = '#FFFFFF';
+  c.fillText(txt, 0, 0, W - 120);
+  c.restore();
+}
+
+// --- MASTER RENDER FUNCTION (Deterministic at any time t) ---
+window.__SET_TIMELINE__ = (tl) => {
+  TIMELINE = tl;
+  const scrub = document.getElementById('scrub');
+  if (scrub) scrub.max = tl.duration;
+};
+
+window.__RENDER_AT__ = (t) => {
+  if (!TIMELINE) return;
+  const scenes = TIMELINE.scenes;
+  let idx = scenes.findIndex(sc => t >= sc.s && t < sc.e);
+  if (idx < 0) idx = t <= 0 ? 0 : scenes.length - 1;
+  const sc = scenes[idx];
+  const u = clamp((t - sc.s) / Math.max(0.001, sc.e - sc.s));
+
+  // Cross-dissolve TRN-01 (0.18s) on selected narrative shifts
+  const dissolveDur = 0.18;
+  const localT = t - sc.s;
+  const useDissolve = idx > 0 && localT < dissolveDur && [4, 15, 22, 25, 36].includes(sc.sceneId);
+
+  ctx.clearRect(0, 0, W, H);
+  if (useDissolve) {
+    const prevSc = scenes[idx - 1];
+    pctx.clearRect(0, 0, W, H);
+    renderScene(pctx, prevSc.sceneId, 1.0, t);
+    renderScene(ctx, sc.sceneId, u, t);
+    ctx.save();
+    ctx.globalAlpha = 1 - (localT / dissolveDur);
+    ctx.drawImage(prevCanvas, 0, 0);
+    ctx.restore();
+  } else {
+    renderScene(ctx, sc.sceneId, u, t);
+  }
+
+  // Subtle top vignette for cinematic contrast
+  const vg = ctx.createLinearGradient(0, 0, 0, 260);
+  vg.addColorStop(0, 'rgba(0,0,0,0.28)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, 260);
+
+  // Authentic SUB-01 captions
+  drawSubtitles(ctx, sc, u);
+};
+
+// Interactive Preview Mode (when opened directly in a normal browser with ?preview=1)
+if (location.search.includes('preview=1')) {
+  document.body.className = 'preview-mode';
+  (async () => {
+    const tl = await fetch('./audio_build/timeline_maratona.json').then(r => r.json());
+    window.__SET_TIMELINE__(tl);
+    const audio = new Audio('./audio_build/audio_maratona.wav');
+    const btnPlay = document.getElementById('btn-play');
+    const btnRestart = document.getElementById('btn-restart');
+    const scrub = document.getElementById('scrub');
+    const readout = document.getElementById('time-readout');
+    const label = document.getElementById('scene-label');
+
+    let playing = false;
+    function updateUI(t) {
+      scrub.value = t;
+      readout.textContent = t.toFixed(1) + 's';
+      const sc = tl.scenes.find(s => t >= s.s && t < s.e) || tl.scenes[tl.scenes.length - 1];
+      label.textContent = `Cena ${String(sc.sceneId).padStart(2,'0')}/48 (${sc.dur.toFixed(2)}s) — ${sc.text}`;
+      window.__RENDER_AT__(t);
+    }
+    function loop() {
+      if (playing) {
+        updateUI(audio.currentTime);
+        if (audio.ended) { playing = false; btnPlay.textContent = '▶ Play'; }
+      }
+      requestAnimationFrame(loop);
+    }
+    btnPlay.onclick = () => {
+      if (playing) { audio.pause(); playing = false; btnPlay.textContent = '▶ Play'; }
+      else { audio.play(); playing = true; btnPlay.textContent = '⏸ Pause'; }
+    };
+    btnRestart.onclick = () => { audio.currentTime = 0; updateUI(0); };
+    scrub.oninput = () => { audio.currentTime = parseFloat(scrub.value); updateUI(audio.currentTime); };
+    updateUI(0);
+    loop();
+  })();
+}
+</script>
+</body>
+</html>

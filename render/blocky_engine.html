@@ -1,0 +1,2829 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>2D Blocky Engine ("Testa Zerada" Style) — 1080x1920</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
+  canvas#stage { width: 360px; height: 640px; display: block; }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920"></canvas>
+<script>
+// ============================================================================
+// 2D BLOCKY VECTOR ENGINE ("TESTA ZERADA" STYLE) — 1080x1920 @ 30FPS
+// Modular, JSON-driven engine supporting multiple contemporary stories
+// ============================================================================
+const W = 1080, H = 1920;
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const INK = '#2A2633';
+
+let PROJECT = null;
+
+// --- MOTION CURVES (CRV-01..12) ---
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const crvSCurve = (t) => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const crvWhipOut = (t) => { t = clamp(t); return t === 1 ? 1 : 1 - Math.pow(2, -9 * t); };
+const crvExpoIn = (t) => { t = clamp(t); return t === 0 ? 0 : Math.pow(2, 9 * (t - 1)); };
+const crvOvershoot = (t) => { t = clamp(t); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const crvShake = (t, amp = 16) => amp * Math.exp(-7 * t) * Math.sin(44 * t);
+function hash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+// --- HELPER: 4-POINT TWINKLING SPARKLE (✦) ---
+function drawSparkle(c, x, y, r, t, color = '#FFFFFF') {
+  const pulse = 0.6 + 0.4 * Math.sin(t * 9 + x * 0.05);
+  c.save();
+  c.translate(x, y);
+  c.scale(pulse, pulse);
+  c.fillStyle = color;
+  c.strokeStyle = INK;
+  c.lineWidth = 4;
+  c.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const rad = i % 2 === 0 ? r : r * 0.28;
+    if (i === 0) c.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else c.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  c.closePath(); c.fill(); c.stroke();
+  c.restore();
+}
+
+function drawHeart(c, x, y, s, color = '#FB7185') {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = color; c.strokeStyle = INK; c.lineWidth = 5;
+  c.beginPath();
+  c.moveTo(0, 18);
+  c.bezierCurveTo(-34, -8, -32, -36, -12, -36);
+  c.bezierCurveTo(-2, -36, 0, -24, 0, -20);
+  c.bezierCurveTo(0, -24, 2, -36, 12, -36);
+  c.bezierCurveTo(32, -36, 34, -8, 0, 18);
+  c.closePath(); c.fill(); c.stroke();
+  c.restore();
+}
+
+// --- BACKGROUNDS (2D FLAT VECTOR — TESTA ZERADA AESTHETIC) ---
+function drawSunburst(c, t, theme = 'green', floatType = null) {
+  const palettes = {
+    green: ['#9BF6B0', '#B9FAD0'],
+    red:   ['#DC2626', '#EF4444'],
+    blue:  ['#3B82F6', '#60A5FA'],
+    gold:  ['#F59E0B', '#FCD34D'],
+    dark:  ['#1E2438', '#2A324B']
+  };
+  const [c1, c2] = palettes[theme] || palettes.green;
+  c.fillStyle = c1; c.fillRect(0, 0, W, H);
+  c.save();
+  c.translate(W / 2, H * 0.48);
+  c.rotate(t * 0.22);
+  c.fillStyle = c2;
+  const rays = 16;
+  for (let i = 0; i < rays; i++) {
+    const a1 = (i / rays) * Math.PI * 2;
+    const a2 = a1 + Math.PI / rays;
+    c.beginPath(); c.moveTo(0, 0);
+    c.arc(0, 0, 1600, a1, a2); c.closePath(); c.fill();
+  }
+  c.restore();
+
+  if (floatType === 'money') {
+    for (let i = 0; i < 14; i++) {
+      const mx = (hash(i * 5) * W + Math.sin(t * 2 + i) * 35 + W) % W;
+      const my = ((hash(i * 13) * H + t * (160 + hash(i) * 140)) % (H + 120)) - 60;
+      c.save(); c.translate(mx, my); c.rotate(Math.sin(t * 3 + i) * 0.45);
+      c.fillStyle = '#4ADE80'; c.strokeStyle = INK; c.lineWidth = 5;
+      c.beginPath(); c.roundRect(-42, -22, 84, 44, 8); c.fill(); c.stroke();
+      c.fillStyle = '#166534'; c.beginPath(); c.arc(0, 0, 12, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+  } else if (floatType === 'stars') {
+    for (let i = 0; i < 10; i++) {
+      drawSparkle(c, 110 + hash(i * 7) * 860, 160 + hash(i * 11) * 1200, 20 + (i % 3) * 10, t + i, '#FDE047');
+    }
+  }
+}
+
+function drawCityStreet(c, t, opts = {}) {
+  const { night = false, rain = false, awningTitle = null, awningColor = '#8B1E2B', panY = 0 } = opts;
+  // Sky
+  c.fillStyle = night ? '#1E2746' : '#8FD3FE';
+  c.fillRect(0, 0, W, H);
+
+  c.save();
+  c.translate(0, panY);
+
+  // Pastel Buildings (Left, Center Hero, Right)
+  const bldgs = [
+    { x: -40, y: 80, w: 310, h: 1120, col: night ? '#374151' : '#C7B8EA', win: night ? '#FDE68A' : '#A5D8FF' },
+    { x: 250, y: -320, w: 580, h: 1520, col: night ? '#475569' : '#F3DFC1', win: night ? '#FEF08A' : '#8ECAE6', hero: true },
+    { x: 810, y: 120, w: 310, h: 1080, col: night ? '#334155' : '#D9C5B2', win: night ? '#FCD34D' : '#93C5FD' }
+  ];
+  for (const b of bldgs) {
+    c.fillStyle = b.col; c.strokeStyle = INK; c.lineWidth = 7;
+    c.fillRect(b.x, b.y, b.w, b.h); c.strokeRect(b.x, b.y, b.w, b.h);
+    // Windows grid
+    const cols = b.hero ? 3 : 2;
+    const rows = b.hero ? 8 : 6;
+    const padX = 36, padY = 42;
+    const winW = (b.w - padX * (cols + 1)) / cols;
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const wx = b.x + padX + col * (winW + padX);
+        const wy = b.y + 70 + r * 145;
+        if (wy > 980) continue;
+        c.fillStyle = b.win;
+        c.fillRect(wx, wy, winW, 92); c.strokeRect(wx, wy, winW, 92);
+        // Glass diagonal highlight
+        c.fillStyle = 'rgba(255,255,255,0.28)';
+        c.beginPath(); c.moveTo(wx + 8, wy + 8); c.lineTo(wx + 42, wy + 8); c.lineTo(wx + 8, wy + 52); c.closePath(); c.fill();
+      }
+    }
+    if (b.hero) {
+      // Glass Entrance Doors
+      c.fillStyle = night ? '#FEF3C7' : '#BAE6FD';
+      c.fillRect(b.x + 150, 960, 280, 240); c.strokeRect(b.x + 150, 960, 280, 240);
+      c.beginPath(); c.moveTo(b.x + 290, 960); c.lineTo(b.x + 290, 1200); c.stroke();
+      // Awning
+      if (awningTitle) {
+        c.font = '900 44px "Segoe UI", Arial, sans-serif';
+        const aw = Math.max(360, Math.min(540, Math.ceil(c.measureText(awningTitle).width) + 90));
+        c.fillStyle = awningColor;
+        c.beginPath(); c.roundRect(W / 2 - aw / 2, 872, aw, 92, 16); c.fill(); c.stroke();
+        c.fillStyle = '#FEF3C7'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(awningTitle, W / 2, 920, aw - 44);
+      }
+    }
+  }
+
+  // Round Stylized Trees on sides
+  for (const tx of [95, 985]) {
+    c.fillStyle = '#6D4C41'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.fillRect(tx - 18, 960, 36, 240); c.strokeRect(tx - 18, 960, 36, 240);
+    c.fillStyle = night ? '#166534' : '#34C759';
+    c.beginPath(); c.arc(tx, 900, 95, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+
+  // Sidewalk & Asphalt Road
+  c.fillStyle = night ? '#64748B' : '#E5E0D8';
+  c.fillRect(0, 1200, W, 380);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1200); c.lineTo(W, 1200); c.stroke();
+  // Sidewalk tiles
+  c.strokeStyle = 'rgba(42,38,51,0.18)'; c.lineWidth = 4;
+  for (let x = 140; x < W; x += 180) { c.beginPath(); c.moveTo(x, 1200); c.lineTo(x, 1580); c.stroke(); }
+
+  // Road
+  c.fillStyle = night ? '#1E293B' : '#4B5563';
+  c.fillRect(0, 1580, W, 340);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1580); c.lineTo(W, 1580); c.stroke();
+  c.fillStyle = '#F8FAFC';
+  for (let x = 40; x < W; x += 220) c.fillRect(x, 1735, 110, 18);
+
+  c.restore();
+
+  if (rain) drawRain(c, t);
+}
+
+function drawRain(c, t) {
+  c.save();
+  c.strokeStyle = 'rgba(186,230,253,0.68)';
+  c.lineWidth = 5; c.lineCap = 'round';
+  for (let i = 0; i < 65; i++) {
+    const rx = ((hash(i * 7) * W - t * 240) % W + W) % W;
+    const ry = ((hash(i * 19) * H + t * 1350) % H);
+    c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx - 18, ry + 54); c.stroke();
+  }
+  c.restore();
+}
+
+function drawBoardroom(c, t) {
+  // Sky window backdrop (30th floor!)
+  c.fillStyle = '#BAE6FD'; c.fillRect(0, 0, W, 1120);
+  // Distant skyline silhouettes
+  c.fillStyle = '#93C5FD';
+  for (let i = 0; i < 9; i++) {
+    const bw = 110 + (i % 3) * 35;
+    const bh = 320 + (i % 4) * 130;
+    c.fillRect(i * 125, 1120 - bh, bw, bh);
+  }
+  // Glass window mullions
+  c.strokeStyle = INK; c.lineWidth = 10;
+  c.fillStyle = '#E2E8F0';
+  c.fillRect(0, 0, W, 150); c.strokeRect(-10, -10, W + 20, 160);
+  for (const mx of [270, 540, 810]) {
+    c.beginPath(); c.moveTo(mx, 150); c.lineTo(mx, 1120); c.stroke();
+  }
+  // Wood floor
+  c.fillStyle = '#D4A373'; c.fillRect(0, 1120, W, 800);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1120); c.lineTo(W, 1120); c.stroke();
+  // Boardroom glossy table
+  c.fillStyle = '#6B4226';
+  c.beginPath(); c.roundRect(90, 1280, 900, 190, 22); c.fill(); c.stroke();
+  c.fillStyle = '#855332';
+  c.beginPath(); c.roundRect(90, 1280, 900, 46, 18); c.fill(); c.stroke();
+}
+
+function drawGarage(c, t) {
+  // Ceiling & Concrete Walls
+  c.fillStyle = '#334155'; c.fillRect(0, 0, W, 420);
+  c.fillStyle = '#94A3B8'; c.fillRect(0, 420, W, 720);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 420); c.lineTo(W, 420); c.stroke();
+  // Fluorescent lights
+  for (const lx of [240, 840]) {
+    c.fillStyle = '#FEF9C3'; c.fillRect(lx - 130, 160, 260, 28); c.strokeRect(lx - 130, 160, 260, 28);
+  }
+  // Pillars with yellow/black hazard stripes
+  for (const px of [60, 910]) {
+    c.fillStyle = '#CBD5E1'; c.fillRect(px, 340, 110, 800); c.strokeRect(px, 340, 110, 800);
+    c.fillStyle = '#FACC15'; c.fillRect(px, 880, 110, 180); c.strokeRect(px, 880, 110, 180);
+    c.fillStyle = INK;
+    for (let s = 0; s < 4; s++) c.fillRect(px, 895 + s * 42, 110, 18);
+  }
+  // Concrete Garage Floor
+  c.fillStyle = '#64748B'; c.fillRect(0, 1140, W, 780);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1140); c.lineTo(W, 1140); c.stroke();
+
+  // Painted Yellow Parking Dividers + VAGA 12 / VAGA 13
+  c.fillStyle = '#FACC15';
+  c.fillRect(W / 2 - 12, 1140, 24, 720);
+  c.fillRect(70, 1140, 18, 720);
+  c.fillRect(W - 88, 1140, 18, 720);
+
+  // Wall signs VAGA 12 & VAGA 13
+  for (const [vx, lbl] of [[290, 'VAGA 12'], [790, 'VAGA 13']]) {
+    c.fillStyle = '#FEF3C7'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.roundRect(vx - 130, 560, 260, 86, 14); c.fill(); c.stroke();
+    c.fillStyle = INK; c.font = '900 42px "Segoe UI", Arial, sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(lbl, vx, 605);
+  }
+}
+
+function drawLobby(c, t, elevOpen = 0) {
+  // Warm cream wall (Testa Zerada exact signature!)
+  c.fillStyle = '#F2E7CF'; c.fillRect(0, 0, W, 1340);
+  // Wall sconces
+  for (const sx of [210, 870]) {
+    c.fillStyle = '#FEF08A'; c.strokeStyle = INK; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(sx - 34, 340); c.lineTo(sx + 34, 340); c.lineTo(sx + 20, 270); c.lineTo(sx - 20, 270); c.closePath();
+    c.fill(); c.stroke();
+  }
+  // Metallic Elevator on right
+  c.fillStyle = '#D4B15B'; c.strokeStyle = INK; c.lineWidth = 7;
+  c.fillRect(580, 440, 390, 900); c.strokeRect(580, 440, 390, 900);
+  // Elevator inside
+  c.fillStyle = '#FEF3C7'; c.fillRect(610, 470, 330, 870);
+  // Sliding metallic doors
+  const gap = elevOpen * 145;
+  c.fillStyle = '#CBD5E1';
+  c.fillRect(610, 470, 165 - gap, 870); c.strokeRect(610, 470, 165 - gap, 870);
+  c.fillRect(775 + gap, 470, 165 - gap, 870); c.strokeRect(775 + gap, 470, 165 - gap, 870);
+  // Indicator triangle
+  c.fillStyle = '#262B3D'; c.beginPath(); c.roundRect(725, 365, 100, 56, 12); c.fill(); c.stroke();
+  c.fillStyle = '#4ADE80'; c.beginPath(); c.moveTo(775, 378); c.lineTo(753, 408); c.lineTo(797, 408); c.closePath(); c.fill();
+
+  // Checkered Black & White Tile Floor (Testa Zerada signature!)
+  const tile = 90;
+  for (let row = 0; row < 7; row++) {
+    for (let col = 0; col < 12; col++) {
+      c.fillStyle = (row + col) % 2 === 0 ? '#1E222B' : '#F8FAFC';
+      c.fillRect(col * tile, 1340 + row * tile, tile, tile);
+    }
+  }
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1340); c.lineTo(W, 1340); c.stroke();
+}
+
+function drawKitchenGross(c, t) {
+  // Grimy greenish kitchen tile wall
+  c.fillStyle = '#D1D5DB'; c.fillRect(0, 0, W, 1220);
+  c.strokeStyle = 'rgba(42,38,51,0.16)'; c.lineWidth = 3;
+  for (let x = 0; x < W; x += 108) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 1220); c.stroke(); }
+  for (let y = 0; y < 1220; y += 108) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+  // Stainless steel counter & sink
+  c.fillStyle = '#94A3B8'; c.strokeStyle = INK; c.lineWidth = 7;
+  c.fillRect(80, 740, 920, 480); c.strokeRect(80, 740, 920, 480);
+  c.fillStyle = '#CBD5E1'; c.fillRect(60, 720, 960, 56); c.strokeRect(60, 720, 960, 56);
+  // Dirty floor
+  c.fillStyle = '#78716C'; c.fillRect(0, 1220, W, 700);
+  c.beginPath(); c.moveTo(0, 1220); c.lineTo(W, 1220); c.stroke();
+  // Spilled food puddle
+  c.fillStyle = '#84CC16'; c.beginPath(); c.ellipse(380, 1380, 140, 42, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  // Scampering cartoon roaches!
+  for (let i = 0; i < 4; i++) {
+    const rx = ((200 + i * 210 + t * (220 + i * 50)) % 920) + 80;
+    const ry = i < 2 ? 710 : 1340 + i * 35;
+    c.save(); c.translate(rx, ry);
+    c.fillStyle = '#451A03'; c.strokeStyle = INK; c.lineWidth = 4;
+    c.beginPath(); c.ellipse(0, 0, 24, 13, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(22, -4); c.lineTo(40, -16); c.moveTo(22, 4); c.lineTo(40, 14); c.stroke();
+    c.restore();
+  }
+}
+
+function drawHomeOffice(c, t, routerAlert = false) {
+  c.fillStyle = '#E0E7FF'; c.fillRect(0, 0, W, 1240);
+  // Window
+  c.fillStyle = '#93C5FD'; c.strokeStyle = INK; c.lineWidth = 7;
+  c.fillRect(620, 260, 340, 360); c.strokeRect(620, 260, 340, 360);
+  c.beginPath(); c.moveTo(790, 260); c.lineTo(790, 620); c.moveTo(620, 440); c.lineTo(960, 440); c.stroke();
+  // Wood floor
+  c.fillStyle = '#C89B6B'; c.fillRect(0, 1240, W, 680);
+  c.beginPath(); c.moveTo(0, 1240); c.lineTo(W, 1240); c.stroke();
+  // Desk
+  c.fillStyle = '#5C3A21'; c.beginPath(); c.roundRect(90, 1220, 900, 140, 18); c.fill(); c.stroke();
+  // Wi-Fi Router on desk with pulsing waves!
+  c.fillStyle = '#1E293B'; c.beginPath(); c.roundRect(170, 1148, 170, 72, 14); c.fill(); c.stroke();
+  c.strokeStyle = '#1E293B'; c.lineWidth = 10;
+  c.beginPath(); c.moveTo(210, 1148); c.lineTo(195, 1055); c.moveTo(300, 1148); c.lineTo(315, 1055); c.stroke();
+  // Blinking LEDs
+  for (let i = 0; i < 4; i++) {
+    c.fillStyle = routerAlert ? (Math.sin(t * 14 + i) > 0 ? '#EF4444' : '#7F1D1D') : '#4ADE80';
+    c.beginPath(); c.arc(205 + i * 32, 1184, 8, 0, Math.PI * 2); c.fill();
+  }
+  // Pulsing Wi-Fi arcs above router
+  c.strokeStyle = routerAlert ? '#EF4444' : '#22C55E'; c.lineWidth = 9;
+  for (let w = 1; w <= 3; w++) {
+    const r = 34 * w + ((t * 45) % 24);
+    c.beginPath(); c.arc(255, 1045, r, Math.PI * 1.2, Math.PI * 1.8); c.stroke();
+  }
+  // Laptop on desk
+  c.fillStyle = '#94A3B8'; c.strokeStyle = INK; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(680, 1085, 220, 135, 12); c.fill(); c.stroke();
+  c.fillStyle = '#0F172A'; c.fillRect(696, 1100, 188, 105);
+  c.fillStyle = '#4ADE80'; c.font = '900 30px monospace'; c.textAlign = 'center';
+  c.fillText('<CODE/>', 790, 1158);
+}
+
+function drawLivingRoomTV(c, t, showQr = true) {
+  c.fillStyle = '#FEF3C7'; c.fillRect(0, 0, W, 1320);
+  c.fillStyle = '#92400E'; c.fillRect(0, 1320, W, 600);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1320); c.lineTo(W, 1320); c.stroke();
+  // Giant Wall Smart TV
+  c.fillStyle = '#111827'; c.beginPath(); c.roundRect(90, 260, 900, 560, 26); c.fill(); c.stroke();
+  c.fillStyle = showQr ? '#FFFFFF' : '#1E3A8A';
+  c.fillRect(120, 290, 840, 500);
+  if (showQr) {
+    // Red warning bar + Giant QR Code Pix R$ 2.400!
+    c.fillStyle = '#DC2626'; c.fillRect(120, 290, 840, 105);
+    c.fillStyle = '#FFFFFF'; c.font = '900 40px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('REDE DO VIZINHO PÃO-DURO', W / 2, 342, 790);
+    // Stylized QR matrix on left
+    const qx = 185, qy = 435, qcell = 26;
+    c.fillStyle = '#111827';
+    for (let r = 0; r < 11; r++) {
+      for (let col = 0; col < 11; col++) {
+        const corner = (r < 3 && col < 3) || (r < 3 && col > 7) || (r > 7 && col < 3);
+        if (corner || hash(r * 17 + col * 31) > 0.45) {
+          c.fillRect(qx + col * qcell, qy + r * qcell, qcell - 3, qcell - 3);
+        }
+      }
+    }
+    // Price readout on right
+    c.fillStyle = '#16A34A'; c.font = '900 66px Arial'; c.textAlign = 'center';
+    c.fillText('PIX R$ 2.400', 715, 535, 420);
+    c.fillStyle = '#1E293B'; c.font = '800 36px Arial';
+    c.fillText('24 MESES ATRASADOS', 715, 625, 420);
+  }
+}
+
+function drawBankVIP(c, t, phoneRinging = false, hideSign = false) {
+  // Luxury Marble Private Bank Lobby
+  c.fillStyle = '#F8FAFC'; c.fillRect(0, 0, W, 1280);
+  // Gold marble columns
+  for (const px of [50, 910]) {
+    c.fillStyle = '#E2E8F0'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.fillRect(px, 160, 120, 1120); c.strokeRect(px, 160, 120, 1120);
+    c.fillStyle = '#D4A03E'; c.fillRect(px - 12, 160, 144, 48); c.strokeRect(px - 12, 160, 144, 48);
+  }
+  // Header plaque AGÊNCIA PRIVATE (hidden when heroTitle is displayed)
+  if (!hideSign) {
+    c.fillStyle = '#1E293B'; c.strokeStyle = '#D4A03E'; c.lineWidth = 10;
+    c.beginPath(); c.roundRect(220, 210, 640, 115, 20); c.fill(); c.stroke();
+    c.fillStyle = '#FDE047'; c.font = '900 48px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('AGÊNCIA PRIVATE', W / 2, 270, 580);
+  }
+
+  // Glossy Dark Floor
+  c.fillStyle = '#CBD5E1'; c.fillRect(0, 1280, W, 640);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1280); c.lineTo(W, 1280); c.stroke();
+
+  // VIP Executive Desk
+  c.fillStyle = '#3B2314'; c.beginPath(); c.roundRect(140, 1240, 800, 165, 20); c.fill(); c.stroke();
+  // Red Hotline Phone on desk!
+  c.save();
+  const rx = phoneRinging ? Math.sin(t * 55) * 10 : 0;
+  const ry = phoneRinging ? -Math.abs(Math.sin(t * 32)) * 18 : 0;
+  c.translate(820 + rx, 1205 + ry);
+  c.fillStyle = '#DC2626'; c.strokeStyle = INK; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(-55, -24, 110, 58, 14); c.fill(); c.stroke();
+  c.beginPath(); c.roundRect(-64, -46, 128, 28, 12); c.fill(); c.stroke();
+  if (phoneRinging) {
+    c.fillStyle = '#EF4444'; c.strokeStyle = '#FFF'; c.lineWidth = 10;
+    c.font = '900 44px Arial'; c.textAlign = 'center';
+    c.strokeText('TRIIIM!', 0, -76); c.fillText('TRIIIM!', 0, -76);
+  }
+  c.restore();
+}
+
+function drawWorkshop(c, t, hideSign = false) {
+  c.fillStyle = '#E2E8F0'; c.fillRect(0, 0, W, 1240);
+  // Overhead bright shop lights
+  for (const lx of [260, 820]) {
+    c.fillStyle = '#FEF9C3'; c.strokeStyle = INK; c.lineWidth = 6;
+    c.fillRect(lx - 150, 130, 300, 32); c.strokeRect(lx - 150, 130, 300, 32);
+  }
+  // Shop Header Banner AUTO PRIME (hidden when heroTitle is displayed)
+  if (!hideSign) {
+    c.fillStyle = '#0F172A'; c.strokeStyle = '#38BDF8'; c.lineWidth = 10;
+    c.beginPath(); c.roundRect(230, 230, 620, 118, 20); c.fill(); c.stroke();
+    c.fillStyle = '#38BDF8'; c.font = '900 56px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('AUTO PRIME', W / 2, 292, 560);
+  }
+
+  // Hydraulic red lift pillars
+  for (const px of [120, 900]) {
+    c.fillStyle = '#DC2626'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.fillRect(px, 440, 60, 800); c.strokeRect(px, 440, 60, 800);
+  }
+  // Gray epoxy garage floor
+  c.fillStyle = '#64748B'; c.fillRect(0, 1240, W, 680);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1240); c.lineTo(W, 1240); c.stroke();
+  c.fillStyle = '#FACC15'; c.fillRect(0, 1240, W, 22);
+}
+
+function drawFuseProp(c, u, t) {
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 760); c.scale(sc, sc);
+  // Glowing aura
+  const g = c.createRadialGradient(0, 0, 20, 0, 0, 250);
+  g.addColorStop(0, 'rgba(56,189,248,0.65)'); g.addColorStop(1, 'rgba(56,189,248,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, 250, 0, Math.PI * 2); c.fill();
+  // Automotive Blade Fuse (20A Blue)
+  c.fillStyle = '#38BDF8'; c.strokeStyle = INK; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-110, -110, 220, 155, 22); c.fill(); c.stroke();
+  // Metal prongs
+  c.fillStyle = '#CBD5E1';
+  c.fillRect(-75, 45, 46, 95); c.strokeRect(-75, 45, 46, 95);
+  c.fillRect(29, 45, 46, 95); c.strokeRect(29, 45, 46, 95);
+  c.fillStyle = '#FFFFFF'; c.font = '900 58px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('20A', 0, -32);
+  // Green price tag R$ 20
+  c.fillStyle = '#16A34A'; c.beginPath(); c.roundRect(-115, -215, 230, 82, 18); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 46px Arial'; c.fillText('R$ 20', 0, -172);
+  drawSparkle(c, -135, -135, 24, t, '#FDE047');
+  drawSparkle(c, 140, -110, 20, t + 1, '#FFF');
+  c.restore();
+}
+
+// --- LOTE 3 BACKGROUNDS & PROPS (MARMITA, ATELIÊ, BARBEARIA, AVENIDA) ---
+function drawBreakroom(c, t, hideSign = false) {
+  c.fillStyle = '#F8FAFC'; c.fillRect(0, 0, W, 1250);
+  // Subtle kitchen wall tiles
+  c.strokeStyle = 'rgba(148,163,184,0.28)'; c.lineWidth = 3;
+  for (let x = 0; x < W; x += 108) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 1250); c.stroke(); }
+  for (let y = 0; y < 1250; y += 108) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+
+  if (!hideSign) {
+    c.fillStyle = '#1E293B'; c.strokeStyle = '#38BDF8'; c.lineWidth = 9;
+    c.beginPath(); c.roundRect(280, 195, 520, 102, 20); c.fill(); c.stroke();
+    c.fillStyle = '#FFFFFF'; c.font = '900 46px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('COPA DA EMPRESA', W / 2, 248, 470);
+  }
+
+  // Tall stainless steel office fridge on left
+  c.fillStyle = '#CBD5E1'; c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(70, 480, 280, 770, 22); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(70, 770); c.lineTo(350, 770); c.stroke();
+  c.fillStyle = '#475569'; c.fillRect(310, 620, 16, 110); c.fillRect(310, 815, 16, 140);
+  // Sticky note on fridge: "MARMITAS"
+  c.fillStyle = '#FEF08A'; c.fillRect(120, 560, 150, 96); c.strokeRect(120, 560, 150, 96);
+  c.fillStyle = INK; c.font = '900 20px Arial'; c.textAlign = 'center';
+  c.fillText('NÃO PEGUE', 195, 598, 134);
+  c.fillText('SEM NOME!', 195, 628, 134);
+
+  // Counter + Microwave on right
+  c.fillStyle = '#94A3B8'; c.fillRect(670, 940, 350, 310); c.strokeRect(670, 940, 350, 310);
+  c.fillStyle = '#334155'; c.beginPath(); c.roundRect(710, 760, 270, 180, 16); c.fill(); c.stroke();
+  c.fillStyle = '#0F172A'; c.fillRect(732, 790, 165, 120);
+  c.fillStyle = '#4ADE80'; c.font = '900 24px monospace'; c.fillText('01:30', 935, 825);
+
+  // Floor
+  c.fillStyle = '#CBD5E1'; c.fillRect(0, 1250, W, 670);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1250); c.lineTo(W, 1250); c.stroke();
+}
+
+function drawTailorShop(c, t, empty = false, hideSign = false) {
+  c.fillStyle = empty ? '#CBD5E1' : '#FEF3C7'; c.fillRect(0, 0, W, 1250);
+  if (!hideSign) {
+    c.fillStyle = empty ? '#7F1D1D' : '#831843';
+    c.strokeStyle = empty ? '#EF4444' : '#FDE047'; c.lineWidth = 10;
+    c.beginPath(); c.roundRect(190, 200, 700, 118, 22); c.fill(); c.stroke();
+    c.fillStyle = '#FFFFFF'; c.font = '900 50px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(empty ? 'PONTO VAZIO • ALUGA-SE' : 'ATELIÊ DONA NEUZA', W / 2, 260, 640);
+  }
+  if (empty) {
+    // Giant dusty ALUGA-SE glass window
+    c.fillStyle = '#94A3B8'; c.strokeStyle = INK; c.lineWidth = 8;
+    c.fillRect(120, 420, 840, 720); c.strokeRect(120, 420, 840, 720);
+    c.fillStyle = '#DC2626'; c.beginPath(); c.roundRect(260, 560, 560, 165, 18); c.fill(); c.stroke();
+    c.fillStyle = '#FFFFFF'; c.font = '900 72px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('ALUGA-SE', W / 2, 625);
+    c.font = '800 32px Arial'; c.fillText('11 MESES SEM INQUILINO', W / 2, 688);
+  } else {
+    // Fabric shelf on left + Wedding Dress Mannequin on right
+    c.fillStyle = '#B45309'; c.strokeStyle = INK; c.lineWidth = 6;
+    c.fillRect(80, 480, 240, 34); c.strokeRect(80, 480, 240, 34);
+    const rolls = ['#EC4899', '#38BDF8', '#FACC15', '#A855F7'];
+    rolls.forEach((col, i) => {
+      c.fillStyle = col; c.fillRect(96 + i * 54, 415, 44, 65); c.strokeRect(96 + i * 54, 415, 44, 65);
+    });
+    // White bridal dress silhouette on right
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.moveTo(860, 640); c.lineTo(940, 640); c.lineTo(975, 1140); c.lineTo(825, 1140); c.closePath();
+    c.fill(); c.stroke();
+    c.fillStyle = '#FDE047'; c.fillRect(855, 760, 90, 22);
+    // Sewing table
+    c.fillStyle = '#92400E'; c.fillRect(100, 1120, 310, 130); c.strokeRect(100, 1120, 310, 130);
+    c.fillStyle = '#E2E8F0'; c.beginPath(); c.roundRect(145, 1020, 170, 100, 16); c.fill(); c.stroke();
+  }
+  c.fillStyle = empty ? '#64748B' : '#D4A373'; c.fillRect(0, 1250, W, 670);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1250); c.lineTo(W, 1250); c.stroke();
+}
+
+function drawBarbershop(c, t, vip = true, hideSign = false) {
+  c.fillStyle = vip ? '#111827' : '#FEF3C7'; c.fillRect(0, 0, W, 1250);
+  if (!hideSign) {
+    c.fillStyle = vip ? '#000000' : '#1D4ED8';
+    c.strokeStyle = vip ? '#FACC15' : '#FFFFFF'; c.lineWidth = 10;
+    c.beginPath(); c.roundRect(170, 195, 740, 120, 22); c.fill(); c.stroke();
+    c.fillStyle = vip ? '#FACC15' : '#FFFFFF';
+    c.font = '900 46px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(vip ? 'BARBEARIA VIP • R$ 400' : 'BARBEARIA MATHEUS • R$ 35', W / 2, 256, 680);
+  }
+  // Barber pole on left
+  c.save();
+  c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(85, 480, 68, 320, 34); c.fill(); c.stroke();
+  c.save(); c.clip();
+  for (let i = -2; i < 8; i++) {
+    const yy = 480 + ((i * 64 + t * 55) % 440) - 60;
+    c.fillStyle = i % 2 === 0 ? '#EF4444' : '#2563EB';
+    c.beginPath(); c.moveTo(75, yy); c.lineTo(165, yy - 32); c.lineTo(165, yy - 4); c.lineTo(75, yy + 28); c.closePath(); c.fill();
+  }
+  c.restore();
+  c.beginPath(); c.roundRect(85, 480, 68, 320, 34); c.stroke();
+  c.restore();
+
+  // Mirror frame in center
+  c.fillStyle = vip ? '#1F2937' : '#BAE6FD'; c.strokeStyle = vip ? '#FACC15' : INK; c.lineWidth = 9;
+  c.beginPath(); c.roundRect(240, 420, 600, 560, 22); c.fill(); c.stroke();
+
+  // Floor
+  c.fillStyle = vip ? '#1F2937' : '#D6D3D1'; c.fillRect(0, 1250, W, 670);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1250); c.lineTo(W, 1250); c.stroke();
+}
+
+function drawAvenue(c, t, siren = false) {
+  // Sunset/dusk Salvador Avenue sky
+  const sky = c.createLinearGradient(0, 0, 0, 1180);
+  sky.addColorStop(0, siren ? '#0F172A' : '#FB923C');
+  sky.addColorStop(0.6, siren ? '#1E293B' : '#FDE68A');
+  sky.addColorStop(1, siren ? '#334155' : '#BAE6FD');
+  c.fillStyle = sky; c.fillRect(0, 0, W, 1180);
+
+  // Palm trees & city skyline (Salvador Avenida Paralela!)
+  c.fillStyle = siren ? '#1E293B' : '#94A3B8';
+  for (let i = 0; i < 8; i++) {
+    const bh = 280 + (i % 3) * 120;
+    c.fillRect(i * 145, 1180 - bh, 120, bh);
+  }
+  // Palm tree silhouettes
+  for (const px of [120, 950]) {
+    c.strokeStyle = '#14532D'; c.lineWidth = 18;
+    c.beginPath(); c.moveTo(px, 1180); c.quadraticCurveTo(px + 20, 920, px, 760); c.stroke();
+    c.fillStyle = '#16A34A';
+    for (let a = 0; a < 5; a++) {
+      c.save(); c.translate(px, 760); c.rotate(-1.8 + a * 0.9);
+      c.beginPath(); c.ellipse(55, 0, 68, 18, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    }
+  }
+  // Asphalt Highway
+  c.fillStyle = '#334155'; c.fillRect(0, 1180, W, 740);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1180); c.lineTo(W, 1180); c.stroke();
+  c.fillStyle = '#FACC15';
+  for (let x = 30; x < W; x += 210) c.fillRect(x, 1520, 115, 18);
+
+  // Flashing Red/Blue Police Siren Glow!
+  if (siren) {
+    const redOn = Math.floor(t * 9) % 2 === 0;
+    const g = c.createRadialGradient(redOn ? 240 : 840, 320, 40, redOn ? 240 : 840, 320, 620);
+    g.addColorStop(0, redOn ? 'rgba(239,68,68,0.68)' : 'rgba(59,130,246,0.68)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+  }
+}
+
+function drawLunchboxProp(c, u, t, label = 'PEDRO', price = 'R$ 15') {
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 740); c.scale(sc, sc);
+  const g = c.createRadialGradient(0, 0, 20, 0, 0, 240);
+  g.addColorStop(0, 'rgba(250,204,21,0.55)'); g.addColorStop(1, 'rgba(250,204,21,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, 240, 0, Math.PI * 2); c.fill();
+  // Container body
+  c.fillStyle = '#E2E8F0'; c.strokeStyle = INK; c.lineWidth = 9;
+  c.beginPath(); c.roundRect(-175, -55, 350, 185, 24); c.fill(); c.stroke();
+  // Red airtight lid
+  c.fillStyle = '#EF4444';
+  c.beginPath(); c.roundRect(-195, -95, 390, 56, 20); c.fill(); c.stroke();
+  // White sticky label PEDRO
+  c.fillStyle = '#FFFFFF';
+  c.beginPath(); c.roundRect(-120, -10, 240, 96, 14); c.fill(); c.stroke();
+  c.fillStyle = INK; c.font = '900 48px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(label, 0, 38, 210);
+  // Price pill on top (auto-measured!)
+  c.font = '900 42px Arial';
+  const pw = Math.max(220, c.measureText(price).width + 68);
+  c.fillStyle = '#16A34A'; c.beginPath(); c.roundRect(-pw / 2, -195, pw, 74, 18); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.fillText(price, 0, -156);
+  drawSparkle(c, -185, -130, 24, t, '#FDE047');
+  drawSparkle(c, 190, -110, 22, t + 1, '#FFF');
+  c.restore();
+}
+
+function drawCheckProp(c, u, t, amount = 'R$ 250.000', recipient = 'BARBEARIA MATHEUS') {
+  const sc = crvOvershoot(clamp(u * 2.4));
+  c.save(); c.translate(W / 2, 740); c.scale(sc, sc);
+  const bw = 820, bh = 360;
+  c.fillStyle = '#FEF9C3'; c.strokeStyle = '#CA8A04'; c.lineWidth = 12;
+  c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 26); c.fill(); c.stroke();
+  c.fillStyle = '#16A34A'; c.fillRect(-bw / 2 + 12, -bh / 2 + 12, bw - 24, 72);
+  c.fillStyle = '#FFFFFF'; c.font = '900 38px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('PRÊMIO TV • MELHOR BARBEARIA', 0, -bh / 2 + 48, bw - 60);
+  c.fillStyle = '#166534'; c.font = '900 92px Arial';
+  c.fillText(amount, 0, 12, bw - 80);
+  c.fillStyle = '#1E293B'; c.font = '900 38px Arial';
+  c.fillText(`PARA: ${recipient}`, 0, 114, bw - 80);
+  drawSparkle(c, -bw / 2 + 25, -bh / 2 - 12, 28, t, '#FDE047');
+  drawSparkle(c, bw / 2 - 20, bh / 2 + 12, 26, t + 1.1, '#4ADE80');
+  c.restore();
+}
+
+function drawCamMirrorProp(c, u, t) {
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 735); c.scale(sc, sc);
+  // 4K Helmet Cam Viewfinder Frame
+  c.fillStyle = '#0F172A'; c.strokeStyle = '#EF4444'; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-360, -210, 720, 420, 26); c.fill(); c.stroke();
+  // Blinking REC ● 4K badge
+  if (Math.floor(t * 4) % 2 === 0) {
+    c.fillStyle = '#EF4444'; c.beginPath(); c.arc(-295, -155, 16, 0, Math.PI * 2); c.fill();
+  }
+  c.fillStyle = '#FFFFFF'; c.font = '900 34px monospace'; c.textAlign = 'left'; c.textBaseline = 'middle';
+  c.fillText('REC  4K AO VIVO', -265, -155);
+  // Car Side Mirror with BLACK ELECTRICAL TAPE wrapped around cracked base!
+  c.fillStyle = '#94A3B8'; c.strokeStyle = INK; c.lineWidth = 8;
+  c.beginPath(); c.roundRect(-165, -70, 240, 150, 42); c.fill(); c.stroke();
+  c.fillStyle = '#BAE6FD'; c.beginPath(); c.roundRect(-140, -48, 190, 106, 28); c.fill(); c.stroke();
+  // Arm + Black tape strips!
+  c.fillStyle = '#475569'; c.fillRect(75, -15, 115, 44); c.strokeRect(75, -15, 115, 44);
+  c.fillStyle = '#111118';
+  for (let i = 0; i < 3; i++) {
+    c.save(); c.translate(105 + i * 24, 6); c.rotate(-0.25 + i * 0.22);
+    c.fillRect(-10, -34, 22, 68); c.restore();
+  }
+  // Red callout pill
+  c.fillStyle = '#DC2626'; c.beginPath(); c.roundRect(-245, 112, 490, 72, 18); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 38px Arial'; c.textAlign = 'center';
+  c.fillText('COLADO COM FITA PRETA!', 0, 149, 450);
+  c.restore();
+}
+
+// --- LOTE 4 BACKGROUNDS & PROPS (MANSÃO/PISCINA, AVIÃO, ACADEMIA, PRAIA/CASAMENTO) ---
+function drawMansionLot(c, t, opts = {}) {
+  const { invaded = true, newWall = false, hideSign = false } = opts;
+  // Bright Brasilia sky
+  const sky = c.createLinearGradient(0, 0, 0, 1200);
+  sky.addColorStop(0, '#38BDF8'); sky.addColorStop(1, '#BAE6FD');
+  c.fillStyle = sky; c.fillRect(0, 0, W, 1200);
+  // Clouds
+  c.fillStyle = 'rgba(255,255,255,0.88)';
+  for (const [cx, cy, r] of [[180, 210, 56], [235, 200, 72], [295, 215, 52], [790, 180, 60], [855, 175, 76], [915, 190, 50]]) {
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+  }
+
+  // Left: Seu Valdir's cozy modest house (DESDE 1982)
+  c.fillStyle = '#FEF3C7'; c.strokeStyle = INK; c.lineWidth = 7;
+  c.fillRect(35, 680, 360, 520); c.strokeRect(35, 680, 360, 520);
+  // Terracotta pitched roof
+  c.fillStyle = '#C2410C';
+  c.beginPath(); c.moveTo(10, 685); c.lineTo(215, 535); c.lineTo(420, 685); c.closePath(); c.fill(); c.stroke();
+  // Door & window
+  c.fillStyle = '#78350F'; c.fillRect(150, 960, 115, 240); c.strokeRect(150, 960, 115, 240);
+  c.fillStyle = '#93C5FD'; c.fillRect(72, 760, 105, 105); c.strokeRect(72, 760, 105, 105);
+  c.fillRect(252, 760, 105, 105); c.strokeRect(252, 760, 105, 105);
+  if (!hideSign) {
+    c.fillStyle = '#14532D'; c.beginPath(); c.roundRect(70, 445, 290, 64, 14); c.fill(); c.stroke();
+    c.fillStyle = '#FEF08A'; c.font = '900 30px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('LOTE • DESDE 1982', 215, 478, 260);
+  }
+
+  // Right: Giant White Modernist Luxury Mansion (R$ 4 MILHÕES)
+  c.fillStyle = '#F8FAFC'; c.strokeStyle = INK; c.lineWidth = 7;
+  c.fillRect(520, 390, 530, 810); c.strokeRect(520, 390, 530, 810);
+  c.fillStyle = '#1E293B'; c.fillRect(500, 365, 570, 38); c.strokeRect(500, 365, 570, 38);
+  // Huge luxury glass panes
+  c.fillStyle = '#7DD3FC';
+  c.fillRect(565, 455, 440, 240); c.strokeRect(565, 455, 440, 240);
+  c.fillRect(565, 755, 440, 310); c.strokeRect(565, 755, 440, 310);
+  c.fillStyle = 'rgba(255,255,255,0.35)';
+  c.beginPath(); c.moveTo(580, 465); c.lineTo(690, 465); c.lineTo(580, 620); c.closePath(); c.fill();
+  if (!hideSign) {
+    c.fillStyle = '#0F172A'; c.strokeStyle = '#4ADE80'; c.lineWidth = 8;
+    c.beginPath(); c.roundRect(575, 255, 420, 82, 16); c.fill(); c.stroke();
+    c.fillStyle = '#4ADE80'; c.font = '900 40px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('MANSÃO R$ 4M', 785, 297, 380);
+  }
+
+  // Ground: green yard left, stone deck right
+  c.fillStyle = '#4ADE80'; c.fillRect(0, 1200, 470, 720);
+  c.fillStyle = '#E2E8F0'; c.fillRect(470, 1200, 610, 720);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1200); c.lineTo(W, 1200); c.stroke();
+
+  // Infinity Pool invading left across the property line!
+  const poolX = invaded ? 375 : 535;
+  const poolW = invaded ? 595 : 445;
+  c.fillStyle = '#0EA5E9'; c.strokeStyle = '#FFFFFF'; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(poolX, 1255, poolW, 190, 20); c.fill(); c.stroke();
+  // Shimmering water ripples
+  c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 5;
+  for (let i = 0; i < 4; i++) {
+    const wx = poolX + 50 + i * 130 + Math.sin(t * 4 + i) * 18;
+    c.beginPath(); c.moveTo(wx, 1320 + (i % 2) * 45); c.lineTo(wx + 65, 1320 + (i % 2) * 45); c.stroke();
+  }
+
+  if (newWall) {
+    // Shiny new 3-meter wall with golden sign!
+    c.fillStyle = '#F8FAFC'; c.strokeStyle = INK; c.lineWidth = 8;
+    c.fillRect(450, 760, 58, 690); c.strokeRect(450, 760, 58, 690);
+  } else if (invaded) {
+    // Flashing dashed red property line showing 1 METRO invasion!
+    c.save();
+    c.strokeStyle = '#EF4444'; c.lineWidth = 10; c.setLineDash([22, 16]);
+    c.beginPath(); c.moveTo(475, 420); c.lineTo(475, 1540); c.stroke();
+    c.setLineDash([]);
+    // Dimension pill "1 METRO INVADIDO"
+    c.fillStyle = '#DC2626'; c.strokeStyle = '#FFFFFF'; c.lineWidth = 6;
+    c.beginPath(); c.roundRect(275, 1110, 360, 68, 16); c.fill(); c.stroke();
+    c.fillStyle = '#FFFFFF'; c.font = '900 32px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('◀ 1 METRO INVADIDO', 455, 1145, 330);
+    c.restore();
+  }
+}
+
+function drawAirplaneCabin(c, t, opts = {}) {
+  const { firstClass = false, hideSign = false } = opts;
+  // Cabin fuselage curved walls
+  c.fillStyle = firstClass ? '#1E293B' : '#E2E8F0';
+  c.fillRect(0, 0, W, 1280);
+  // Overhead luggage bins
+  c.fillStyle = firstClass ? '#334155' : '#CBD5E1'; c.strokeStyle = INK; c.lineWidth = 7;
+  c.fillRect(0, 0, W, 330); c.strokeRect(-10, -10, W + 20, 340);
+  // Cabin ceiling accent light strip
+  c.fillStyle = firstClass ? '#FDE047' : '#38BDF8';
+  c.fillRect(0, 316, W, 18);
+
+  if (!hideSign) {
+    c.fillStyle = firstClass ? '#0F172A' : '#1D4ED8';
+    c.strokeStyle = firstClass ? '#FACC15' : '#FFFFFF'; c.lineWidth = 9;
+    c.beginPath(); c.roundRect(220, 155, 640, 112, 22); c.fill(); c.stroke();
+    c.fillStyle = firstClass ? '#FACC15' : '#FFFFFF';
+    c.font = '900 46px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(firstClass ? 'CLASSE EXECUTIVA • 1A' : 'CABINE • POLTRONA 14A', W / 2, 212, 580);
+  }
+
+  // Oval Airplane Windows with clouds drifting!
+  const winXs = firstClass ? [240, 840] : [175, 540, 905];
+  for (const wx of winXs) {
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 8;
+    c.beginPath(); c.roundRect(wx - 92, 430, 184, 260, 90); c.fill(); c.stroke();
+    c.save();
+    c.beginPath(); c.roundRect(wx - 74, 448, 148, 224, 74); c.clip();
+    const wSky = c.createLinearGradient(0, 448, 0, 672);
+    wSky.addColorStop(0, firstClass ? '#F59E0B' : '#0284C7');
+    wSky.addColorStop(1, firstClass ? '#FEF08A' : '#BAE6FD');
+    c.fillStyle = wSky; c.fillRect(wx - 80, 445, 160, 235);
+    c.fillStyle = 'rgba(255,255,255,0.88)';
+    const cx = wx - 60 + ((t * 40 + wx) % 160);
+    c.beginPath(); c.arc(cx, 590, 38, 0, Math.PI * 2); c.arc(cx + 35, 585, 44, 0, Math.PI * 2); c.fill();
+    c.restore();
+    c.strokeStyle = INK; c.lineWidth = 6;
+    c.beginPath(); c.roundRect(wx - 74, 448, 148, 224, 74); c.stroke();
+  }
+
+  // Cabin seats in row
+  const seatCol = firstClass ? '#B45309' : '#2563EB';
+  const seatXs = firstClass ? [320, 760] : [200, 540, 880];
+  const seatLabels = firstClass ? ['1A', '1B'] : ['14A', '14B', '14C'];
+  seatXs.forEach((sx, idx) => {
+    const sw = firstClass ? 310 : 250;
+    c.fillStyle = seatCol; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.roundRect(sx - sw / 2, 770, sw, 470, 36); c.fill(); c.stroke();
+    // White antimacassar headrest cloth
+    c.fillStyle = firstClass ? '#FEF3C7' : '#F8FAFC';
+    c.beginPath(); c.roundRect(sx - sw / 2 + 28, 795, sw - 56, 105, 18); c.fill(); c.stroke();
+    c.fillStyle = INK; c.font = '900 38px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(seatLabels[idx], sx, 848);
+  });
+
+  // Cabin carpeted floor
+  c.fillStyle = firstClass ? '#0F172A' : '#334155';
+  c.fillRect(0, 1240, W, 680);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1240); c.lineTo(W, 1240); c.stroke();
+}
+
+function drawGym(c, t, opts = {}) {
+  const { ringLight = false, hideSign = false } = opts;
+  c.fillStyle = '#1E293B'; c.fillRect(0, 0, W, 1240);
+  // Energetic diagonal stripe
+  c.fillStyle = '#334155';
+  c.fillRect(0, 370, W, 640);
+  // Giant gym mirror
+  c.fillStyle = '#BAE6FD'; c.strokeStyle = INK; c.lineWidth = 9;
+  c.beginPath(); c.roundRect(120, 410, 840, 560, 20); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.32)';
+  c.beginPath(); c.moveTo(150, 420); c.lineTo(310, 420); c.lineTo(150, 740); c.closePath(); c.fill();
+
+  if (!hideSign) {
+    c.fillStyle = '#0F172A'; c.strokeStyle = '#FACC15'; c.lineWidth = 9;
+    c.beginPath(); c.roundRect(210, 185, 660, 114, 22); c.fill(); c.stroke();
+    c.fillStyle = '#FACC15'; c.font = '900 48px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('ACADEMIA • PRAIA DO CANTO', W / 2, 243, 600);
+  }
+
+  // Squat/Bench Rack uprights
+  c.fillStyle = '#EF4444'; c.strokeStyle = INK; c.lineWidth = 7;
+  c.fillRect(230, 560, 36, 680); c.strokeRect(230, 560, 36, 680);
+  c.fillRect(814, 560, 36, 680); c.strokeRect(814, 560, 36, 680);
+  // Dumbbell rack on bottom-left
+  c.fillStyle = '#475569'; c.fillRect(50, 1080, 165, 160); c.strokeRect(50, 1080, 165, 160);
+
+  // Influencer Tripod & Glowing Ring Light on right
+  if (ringLight) {
+    c.strokeStyle = '#94A3B8'; c.lineWidth = 10;
+    c.beginPath(); c.moveTo(930, 780); c.lineTo(930, 1240); c.lineTo(870, 1340); c.moveTo(930, 1240); c.lineTo(990, 1340); c.stroke();
+    c.strokeStyle = '#FFFFFF'; c.lineWidth = 22;
+    c.beginPath(); c.arc(930, 700, 68, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = '#38BDF8'; c.lineWidth = 6;
+    c.beginPath(); c.arc(930, 700, 79, 0, Math.PI * 2); c.stroke();
+  }
+
+  // Rubber Gym Floor
+  c.fillStyle = '#475569'; c.fillRect(0, 1240, W, 680);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(0, 1240); c.lineTo(W, 1240); c.stroke();
+  c.fillStyle = '#FACC15'; c.fillRect(0, 1240, W, 18);
+}
+
+function drawBeachWedding(c, t, opts = {}) {
+  const { poolMode = false, hideSign = false } = opts;
+  // Starry Fortaleza night sky
+  const sky = c.createLinearGradient(0, 0, 0, 1100);
+  sky.addColorStop(0, '#0F172A'); sky.addColorStop(0.65, '#1E3A8A'); sky.addColorStop(1, '#0284C7');
+  c.fillStyle = sky; c.fillRect(0, 0, W, 1100);
+  // Twinkling stars
+  for (let i = 0; i < 24; i++) {
+    c.fillStyle = 'rgba(254,240,138,0.85)';
+    const sx = hash(i * 13) * W, sy = hash(i * 7) * 520;
+    const r = 3 + (Math.sin(t * 5 + i) > 0 ? 3 : 0);
+    c.beginPath(); c.arc(sx, sy, r, 0, Math.PI * 2); c.fill();
+  }
+  // Warm fairy string lights draped across top
+  c.strokeStyle = '#475569'; c.lineWidth = 5;
+  c.beginPath(); c.moveTo(0, 160); c.quadraticCurveTo(W / 2, 290, W, 160); c.stroke();
+  for (let i = 1; i <= 9; i++) {
+    const u = i / 10;
+    const lx = u * W;
+    const ly = (1 - u) * (1 - u) * 160 + 2 * (1 - u) * u * 290 + u * u * 160;
+    c.fillStyle = '#FEF08A'; c.beginPath(); c.arc(lx, ly + 12, 13, 0, Math.PI * 2); c.fill();
+  }
+
+  // Ocean horizon
+  c.fillStyle = '#0369A1'; c.fillRect(0, 1020, W, 200);
+  c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 5;
+  for (let i = 0; i < 5; i++) {
+    const ox = 80 + i * 210 + Math.sin(t * 2.5 + i) * 24;
+    c.beginPath(); c.moveTo(ox, 1090 + (i % 2) * 40); c.lineTo(ox + 95, 1090 + (i % 2) * 40); c.stroke();
+  }
+
+  // Palm silhouettes
+  for (const px of [95, 985]) {
+    c.strokeStyle = '#14532D'; c.lineWidth = 20;
+    c.beginPath(); c.moveTo(px, 1220); c.quadraticCurveTo(px + (px < 500 ? 30 : -30), 860, px, 640); c.stroke();
+    c.fillStyle = '#15803D';
+    for (let a = 0; a < 5; a++) {
+      c.save(); c.translate(px, 640); c.rotate(-1.9 + a * 0.9);
+      c.beginPath(); c.ellipse(62, 0, 74, 20, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    }
+  }
+
+  if (poolMode) {
+    // Resort deck + bright turquoise swimming pool
+    c.fillStyle = '#D6D3D1'; c.fillRect(0, 1220, W, 700);
+    c.fillStyle = '#06B6D4'; c.strokeStyle = '#FFFFFF'; c.lineWidth = 12;
+    c.beginPath(); c.roundRect(120, 1280, 840, 340, 34); c.fill(); c.stroke();
+  } else {
+    // Floral wedding arch in center
+    c.strokeStyle = '#FEF3C7'; c.lineWidth = 18;
+    c.beginPath(); c.arc(W / 2, 860, 250, Math.PI, 0); c.lineTo(W / 2 + 250, 1220); c.moveTo(W / 2 - 250, 860); c.lineTo(W / 2 - 250, 1220); c.stroke();
+    for (let a = 0; a < 7; a++) {
+      const ang = Math.PI + (a / 6) * Math.PI;
+      c.fillStyle = a % 2 === 0 ? '#F472B6' : '#FFFFFF';
+      c.beginPath(); c.arc(W / 2 + Math.cos(ang) * 250, 860 + Math.sin(ang) * 250, 26, 0, Math.PI * 2); c.fill();
+    }
+    if (!hideSign) {
+      c.fillStyle = 'rgba(15,23,42,0.85)'; c.strokeStyle = '#FDE047'; c.lineWidth = 8;
+      c.beginPath(); c.roundRect(230, 330, 620, 96, 20); c.fill(); c.stroke();
+      c.fillStyle = '#FEF08A'; c.font = '900 42px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('CASAMENTO • R$ 350 MIL', W / 2, 379, 570);
+    }
+    // Golden sandy beach & wooden dancefloor
+    c.fillStyle = '#E5C697'; c.fillRect(0, 1220, W, 700);
+    c.fillStyle = '#92400E'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.fillRect(140, 1260, 800, 320); c.strokeRect(140, 1260, 800, 320);
+  }
+}
+
+function drawBlueprintProp(c, u, t, label = 'LAUDO OFICIAL • CREA', sub = 'PILAR DA PISCINA NO LOTE') {
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 740); c.scale(sc, sc);
+  const bw = 780, bh = 420;
+  c.fillStyle = '#1E3A8A'; c.strokeStyle = '#FFFFFF'; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 22); c.fill(); c.stroke();
+  // Blueprint grid
+  c.strokeStyle = 'rgba(147,197,253,0.28)'; c.lineWidth = 3;
+  for (let gx = -bw / 2 + 40; gx < bw / 2; gx += 45) { c.beginPath(); c.moveTo(gx, -bh / 2); c.lineTo(gx, bh / 2); c.stroke(); }
+  for (let gy = -bh / 2 + 40; gy < bh / 2; gy += 45) { c.beginPath(); c.moveTo(-bw / 2, gy); c.lineTo(bw / 2, gy); c.stroke(); }
+  // Lot A vs Lot B + invading pool
+  c.strokeStyle = '#FFFFFF'; c.lineWidth = 6;
+  c.strokeRect(-320, -100, 270, 210);
+  c.strokeRect(-50, -100, 370, 210);
+  c.fillStyle = 'rgba(56,189,248,0.85)'; c.fillRect(-130, -55, 290, 120); c.strokeRect(-130, -55, 290, 120);
+  // Flashing red invasion line
+  c.strokeStyle = '#EF4444'; c.lineWidth = 9; c.setLineDash([14, 10]);
+  c.beginPath(); c.moveTo(-50, -120); c.lineTo(-50, 130); c.stroke(); c.setLineDash([]);
+  c.fillStyle = '#FEF08A'; c.font = '900 32px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(label, 0, -162, bw - 60);
+  c.fillStyle = '#FFFFFF'; c.font = '900 30px Arial'; c.fillText('PISCINA (+1m)', 15, 6);
+  c.fillStyle = '#DC2626'; c.beginPath(); c.roundRect(-295, 132, 590, 62, 14); c.fill();
+  c.fillStyle = '#FFFFFF'; c.font = '900 32px Arial'; c.fillText(sub, 0, 164, 550);
+  drawSparkle(c, -340, -180, 22, t, '#FDE047');
+  c.restore();
+}
+
+function drawBoardingPassProp(c, u, t, seat = '14A', cls = 'JANELA • PAGO EXTRA', name = 'BEATRIZ') {
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 740); c.scale(sc, sc);
+  const isVip = seat === '1A';
+  const bw = 780, bh = 370;
+  c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 26); c.fill(); c.stroke();
+  c.fillStyle = isVip ? '#B45309' : '#1D4ED8';
+  c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, 92, [26, 26, 0, 0]); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 38px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(isVip ? 'CARTÃO VIP • CLASSE EXECUTIVA' : 'CARTÃO DE EMBARQUE • GALEÃO', 0, -bh / 2 + 48, bw - 60);
+  c.fillStyle = isVip ? '#D97706' : '#1E3A8A'; c.font = '900 124px Arial';
+  c.fillText(seat, -170, 32);
+  c.fillStyle = INK; c.font = '900 40px Arial'; c.textAlign = 'left';
+  c.fillText(`PASSAGEIRA: ${name}`, -10, -20, 370);
+  c.fillStyle = '#16A34A'; c.font = '900 34px Arial';
+  c.fillText(cls, -10, 44, 370);
+  // Barcode stripes
+  c.fillStyle = INK;
+  for (let b = 0; b < 18; b++) c.fillRect(-10 + b * 19, 92, (b % 3 === 0 ? 11 : 5), 54);
+  if (isVip) { drawSparkle(c, -350, -165, 26, t, '#FDE047'); drawSparkle(c, 350, 160, 24, t + 1, '#4ADE80'); }
+  c.restore();
+}
+
+function drawCaptainBadgeProp(c, u, t) {
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 740); c.scale(sc, sc);
+  const bw = 620, bh = 380;
+  c.fillStyle = '#0F172A'; c.strokeStyle = '#FACC15'; c.lineWidth = 12;
+  c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 26); c.fill(); c.stroke();
+  // 4 Gold Captain Stripes!
+  c.fillStyle = '#FACC15';
+  for (let i = 0; i < 4; i++) c.fillRect(-220, -135 + i * 24, 440, 14);
+  c.fillStyle = '#FFFFFF'; c.font = '900 54px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('COMANDANTE', 0, 25);
+  c.fillStyle = '#4ADE80'; c.font = '900 38px Arial';
+  c.fillText('BEATRIZ • TRIPULAÇÃO', 0, 108, bw - 60);
+  drawSparkle(c, -280, -165, 26, t, '#FDE047');
+  drawSparkle(c, 280, 155, 24, t + 0.8, '#FFFFFF');
+  c.restore();
+}
+
+function drawBarbellProp(c, u, t, weight = '140 KG', sub = 'TRICAMPEÃO SUL-AMERICANO') {
+  const sc = crvOvershoot(clamp(u * 2.4));
+  const liftY = lerp(80, -25, crvSCurve(clamp(u * 1.4)));
+  c.save(); c.translate(W / 2, 730 + liftY); c.scale(sc, sc);
+  const isHeavy = weight.includes('140');
+  if (isHeavy) {
+    const g = c.createRadialGradient(0, 0, 20, 0, 0, 310);
+    g.addColorStop(0, 'rgba(250,204,21,0.65)'); g.addColorStop(1, 'rgba(250,204,21,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, 310, 0, Math.PI * 2); c.fill();
+  }
+  // Olympic steel bar
+  c.fillStyle = '#CBD5E1'; c.strokeStyle = INK; c.lineWidth = 8;
+  c.beginPath(); c.roundRect(-370, -16, 740, 32, 12); c.fill(); c.stroke();
+  // Weight plates (3 per side for 140kg, 1 small for 20kg)
+  const plates = isHeavy
+    ? [[-225, 42, 230, '#EF4444'], [-275, 38, 200, '#2563EB'], [-320, 32, 165, '#FACC15'], [183, 42, 230, '#EF4444'], [237, 38, 200, '#2563EB'], [288, 32, 165, '#FACC15']]
+    : [[-230, 32, 130, '#64748B'], [198, 32, 130, '#64748B']];
+  for (const [px, pw, ph, col] of plates) {
+    c.fillStyle = col; c.beginPath(); c.roundRect(px, -ph / 2, pw, ph, 12); c.fill(); c.stroke();
+  }
+  // Big weight badge
+  c.fillStyle = isHeavy ? '#16A34A' : '#334155';
+  c.beginPath(); c.roundRect(-185, -215, 370, 92, 22); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 62px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(weight, 0, -168);
+  if (sub) {
+    c.fillStyle = '#0F172A'; c.beginPath(); c.roundRect(-295, 145, 590, 68, 16); c.fill(); c.stroke();
+    c.fillStyle = '#FDE047'; c.font = '900 34px Arial'; c.fillText(sub, 0, 180, 550);
+  }
+  if (isHeavy) { drawSparkle(c, -260, -180, 26, t, '#FDE047'); drawSparkle(c, 260, -165, 24, t + 0.9, '#FFF'); }
+  c.restore();
+}
+
+function drawWatermarkPhotoProp(c, u, t, mode = 'unpaid') {
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 740); c.scale(sc, sc);
+  if (mode === 'pool') {
+    // Smartphone plunging into pool with splash!
+    const dy = lerp(-150, 55, crvExpoIn(clamp(u * 1.4)));
+    c.save(); c.translate(0, dy); c.rotate(0.32);
+    c.fillStyle = '#111827'; c.strokeStyle = INK; c.lineWidth = 9;
+    c.beginPath(); c.roundRect(-95, -165, 190, 330, 32); c.fill(); c.stroke();
+    c.fillStyle = '#38BDF8'; c.beginPath(); c.roundRect(-78, -135, 156, 270, 18); c.fill();
+    c.fillStyle = '#FFFFFF'; c.font = '900 32px Arial'; c.textAlign = 'center'; c.fillText('iPhone', 0, 0);
+    c.restore();
+    // Water splash arcs!
+    c.fillStyle = '#E0F2FE'; c.strokeStyle = '#0284C7'; c.lineWidth = 7;
+    for (const [sx, sy, r] of [[-140, 110, 34], [-65, 85, 26], [70, 90, 28], [145, 115, 36]]) {
+      c.beginPath(); c.arc(sx, sy - Math.abs(Math.sin(t * 8 + sx)) * 35, r, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
+    c.fillStyle = '#DC2626'; c.strokeStyle = '#FFFFFF'; c.lineWidth = 6;
+    c.beginPath(); c.roundRect(-220, 145, 440, 74, 18); c.fill(); c.stroke();
+    c.fillStyle = '#FFFFFF'; c.font = '900 42px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('SPLASH! PERDEU TUDO', 0, 183, 400);
+  } else {
+    // Framed wedding photo card (1.200 FOTOS)
+    const bw = 760, bh = 460;
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 10;
+    c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 22); c.fill(); c.stroke();
+    // Photo inner sunset beach scene
+    const g = c.createLinearGradient(0, -195, 0, 165);
+    g.addColorStop(0, '#FDBA74'); g.addColorStop(0.65, '#BAE6FD'); g.addColorStop(1, '#E5C697');
+    c.fillStyle = g; c.fillRect(-bw / 2 + 26, -bh / 2 + 26, bw - 52, bh - 110);
+    // Cute blocky bride & groom silhouettes inside photo
+    c.fillStyle = '#1E293B'; c.beginPath(); c.roundRect(-125, -55, 90, 175, 18); c.fill();
+    c.fillStyle = '#E5B289'; c.beginPath(); c.roundRect(-120, -135, 80, 82, 18); c.fill();
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 5;
+    c.beginPath(); c.roundRect(35, -55, 95, 175, 20); c.fill(); c.stroke();
+    c.fillStyle = '#E8B894'; c.beginPath(); c.roundRect(42, -135, 80, 82, 18); c.fill(); c.stroke();
+    drawHeart(c, 0, -110, 0.72, '#FB7185');
+    // Footer text
+    c.fillStyle = INK; c.font = '900 32px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(mode === 'clean' ? 'ÁLBUM LIBERADO • 1.200 FOTOS ✓' : 'GALERIA DA FAMÍLIA • 1.200 FOTOS', 0, bh / 2 - 42, bw - 60);
+
+    if (mode === 'unpaid') {
+      // Giant diagonal red watermark banner across the faces!
+      c.save(); c.rotate(-0.22);
+      c.fillStyle = 'rgba(220,38,38,0.92)'; c.strokeStyle = '#FFFFFF'; c.lineWidth = 8;
+      c.beginPath(); c.roundRect(-360, -72, 720, 144, 18); c.fill(); c.stroke();
+      c.fillStyle = '#FFFFFF'; c.font = '900 54px Arial';
+      c.fillText('AMOSTRA NÃO PAGA', 0, -16, 670);
+      c.fillStyle = '#FEF08A'; c.font = '900 30px Arial';
+      c.fillText('PAGAMENTO PENDENTE', 0, 38, 670);
+      c.restore();
+    } else {
+      drawSparkle(c, -340, -200, 26, t, '#FDE047');
+      drawSparkle(c, 340, 180, 24, t + 1, '#4ADE80');
+    }
+  }
+  c.restore();
+}
+
+function drawFlashbackBg(c, t) {
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#1E1B3A');
+  g.addColorStop(0.55, '#3B2854');
+  g.addColorStop(1, '#1A162B');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // Soft warm dust motes
+  for (let i = 0; i < 22; i++) {
+    const x = hash(i * 11) * W;
+    const y = (hash(i * 17) * H - t * 35 + H) % H;
+    c.fillStyle = 'rgba(253,224,71,0.35)';
+    c.beginPath(); c.arc(x, y, 5 + (i % 3) * 4, 0, Math.PI * 2); c.fill();
+  }
+}
+
+// --- CHIBI STORYBOOK BACKGROUNDS ("NESTA CIDADE..." PASTEL PALETTE!) ---
+function drawChibiStreet(c, t) {
+  const C_INK = '#2C3144';
+  // Soft pastel blue sky
+  c.fillStyle = '#B8E0F2'; c.fillRect(0, 0, W, 1260);
+  // Fluffy white cloud
+  c.fillStyle = 'rgba(255,255,255,0.92)';
+  c.beginPath(); c.arc(760, 210, 56, 0, Math.PI * 2); c.arc(825, 200, 72, 0, Math.PI * 2); c.arc(888, 214, 48, 0, Math.PI * 2); c.fill();
+  // Pastel European-style townhouses matching vid1!
+  const houses = [
+    { x: -30,  w: 360, y: 310, col: '#EFE1C6', roof: '#C25E44', door: '#635985' },
+    { x: 330,  w: 420, y: 250, col: '#B6DCEB', roof: '#B8543C', door: '#6F5899' },
+    { x: 750,  w: 360, y: 320, col: '#F2E5A8', roof: '#C96A4B', door: '#5C6F8C' }
+  ];
+  for (const h of houses) {
+    c.fillStyle = h.col; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.fillRect(h.x, h.y, h.w, 1260 - h.y); c.strokeRect(h.x, h.y, h.w, 1260 - h.y);
+    // Terracotta roof band
+    c.fillStyle = h.roof;
+    c.beginPath(); c.moveTo(h.x - 14, h.y); c.lineTo(h.x + 26, h.y - 76); c.lineTo(h.x + h.w - 26, h.y - 76); c.lineTo(h.x + h.w + 14, h.y); c.closePath();
+    c.fill(); c.stroke();
+    // Framed slate windows
+    for (const wy of [h.y + 85, h.y + 390]) {
+      for (const wx of [h.x + 54, h.x + h.w - 164]) {
+        c.fillStyle = '#F8FAFC'; c.fillRect(wx - 10, wy - 10, 126, 152); c.strokeRect(wx - 10, wy - 10, 126, 152);
+        c.fillStyle = '#536073'; c.fillRect(wx, wy, 106, 132); c.strokeRect(wx, wy, 106, 132);
+      }
+    }
+    // Cozy wooden door
+    c.fillStyle = h.door;
+    c.fillRect(h.x + h.w / 2 - 64, 965, 128, 295); c.strokeRect(h.x + h.w / 2 - 64, 965, 128, 295);
+    c.fillStyle = '#FACC15'; c.beginPath(); c.arc(h.x + h.w / 2 + 40, 1115, 10, 0, Math.PI * 2); c.fill();
+  }
+  // Warm cream sidewalk
+  c.fillStyle = '#E6DEC8'; c.fillRect(0, 1260, W, 280);
+  c.strokeStyle = C_INK; c.lineWidth = 6;
+  c.beginPath(); c.moveTo(0, 1260); c.lineTo(W, 1260); c.stroke();
+  // Lilac-gray asphalt street with white dashes
+  c.fillStyle = '#858096'; c.fillRect(0, 1540, W, 380);
+  c.beginPath(); c.moveTo(0, 1540); c.lineTo(W, 1540); c.stroke();
+  c.fillStyle = '#F8FAFC';
+  for (let x = 30; x < W; x += 210) c.fillRect(x, 1705, 105, 16);
+}
+
+function drawChibiBakery(c, t) {
+  const C_INK = '#2C3144';
+  // Warm cream bakery wall
+  c.fillStyle = '#F3E5C8'; c.fillRect(0, 0, W, 1280);
+  // Terracotta PADARIA signboard (vid1 00:03.7!)
+  c.fillStyle = '#B84A39'; c.strokeStyle = C_INK; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(275, 145, 530, 112, 16); c.fill(); c.stroke();
+  c.fillStyle = '#FEF3C7'; c.font = '900 58px "Segoe UI", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('PADARIA', W / 2, 203);
+  // Wooden bread shelf with golden loaves!
+  c.fillStyle = '#A67144'; c.fillRect(40, 445, 1000, 34); c.strokeRect(40, 445, 1000, 34);
+  for (let i = 0; i < 6; i++) {
+    const bx = 135 + i * 162;
+    c.fillStyle = '#D9944A'; c.beginPath(); c.ellipse(bx, 412, 66, 38, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.strokeStyle = '#92400E'; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(bx - 22, 392); c.lineTo(bx - 8, 424); c.moveTo(bx + 12, 392); c.lineTo(bx + 24, 424); c.stroke();
+    c.strokeStyle = C_INK; c.lineWidth = 6;
+  }
+  // Wood plank floor
+  c.fillStyle = '#C9A57C'; c.fillRect(0, 1280, W, 640);
+  c.beginPath(); c.moveTo(0, 1280); c.lineTo(W, 1280); c.stroke();
+  // Bakery counter on foreground-bottom
+  c.fillStyle = '#B07B4F'; c.fillRect(0, 1465, W, 455); c.strokeRect(-10, 1465, W + 20, 465);
+  c.fillStyle = '#E6D3B3'; c.fillRect(0, 1465, W, 46); c.strokeRect(-10, 1465, W + 20, 46);
+}
+
+function drawChibiClassroom(c, t) {
+  const C_INK = '#2C3144';
+  // Soft pastel mint wall (vid1_full_0.png!)
+  c.fillStyle = '#CBE3C6'; c.fillRect(0, 0, W, 1340);
+  // Classic green chalkboard with wooden frame
+  c.fillStyle = '#9C6639'; c.strokeStyle = C_INK; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(105, 240, 870, 470, 14); c.fill(); c.stroke();
+  c.fillStyle = '#24523A'; c.fillRect(136, 270, 808, 410); c.strokeRect(136, 270, 808, 410);
+  // Chalk writing on board
+  c.fillStyle = 'rgba(255,255,255,0.88)'; c.font = '700 66px "Segoe UI", Arial, sans-serif'; c.textAlign = 'left';
+  c.fillText('2 + 2 = 4', 195, 385);
+  c.strokeStyle = 'rgba(255,255,255,0.72)'; c.lineWidth = 8; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(195, 475); c.lineTo(745, 468); c.moveTo(195, 545); c.lineTo(620, 542); c.stroke();
+  // Chalk eraser
+  c.fillStyle = '#F8FAFC'; c.strokeStyle = C_INK; c.lineWidth = 5;
+  c.fillRect(620, 678, 105, 30); c.strokeRect(620, 678, 105, 30);
+  // Warm wood floor with perspective planks
+  c.fillStyle = '#C9A57C'; c.fillRect(0, 1340, W, 580);
+  c.strokeStyle = 'rgba(44,49,68,0.14)'; c.lineWidth = 4;
+  for (let i = -2; i <= 8; i++) {
+    c.beginPath(); c.moveTo(i * 180, 1340); c.lineTo(i * 225 - 120, 1920); c.stroke();
+  }
+  c.strokeStyle = C_INK; c.lineWidth = 6;
+  c.beginPath(); c.moveTo(0, 1340); c.lineTo(W, 1340); c.stroke();
+}
+
+function drawChibiKitchenWarm(c, t, opts = {}) {
+  const { cake = true, dark = false } = opts;
+  const C_INK = '#2C3144';
+  // Cozy warm cream/golden-hour kitchen wall
+  const g = c.createLinearGradient(0, 0, 0, 1320);
+  g.addColorStop(0, dark ? '#2A2540' : '#FCE8C5');
+  g.addColorStop(1, dark ? '#3D3254' : '#F3D2A2');
+  c.fillStyle = g; c.fillRect(0, 0, W, 1320);
+  // Kitchen window with warm sunset or starry evening sky
+  c.fillStyle = dark ? '#1E293B' : '#FDBA74'; c.strokeStyle = C_INK; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(140, 230, 320, 340, 16); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(300, 230); c.lineTo(300, 570); c.moveTo(140, 400); c.lineTo(460, 400); c.stroke();
+  // Cute wall shelf on right with jars
+  c.fillStyle = '#8C5A32'; c.fillRect(620, 410, 330, 28); c.strokeRect(620, 410, 330, 28);
+  for (const [jx, col] of [[660, '#EF4444'], [755, '#38BDF8'], [850, '#4ADE80']]) {
+    c.fillStyle = col; c.beginPath(); c.roundRect(jx, 330, 62, 80, 12); c.fill(); c.stroke();
+  }
+  // Warm wood floor
+  c.fillStyle = dark ? '#47362A' : '#B58458'; c.fillRect(0, 1320, W, 600);
+  c.beginPath(); c.moveTo(0, 1320); c.lineTo(W, 1320); c.stroke();
+  // Foreground wooden kitchen table + birthday cake!
+  c.fillStyle = '#8C5A32'; c.beginPath(); c.roundRect(70, 1455, 940, 125, 22); c.fill(); c.stroke();
+  if (cake) {
+    // Cozy birthday cake with glowing '18' candle in center of table!
+    c.fillStyle = '#F8FAFC'; c.beginPath(); c.ellipse(W / 2, 1468, 122, 24, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#FDE68A'; c.beginPath(); c.roundRect(W / 2 - 86, 1378, 172, 84, 18); c.fill(); c.stroke();
+    c.fillStyle = '#F472B6'; c.beginPath(); c.roundRect(W / 2 - 90, 1370, 180, 32, 16); c.fill(); c.stroke();
+    // Candle + flickering flame
+    c.fillStyle = '#38BDF8'; c.fillRect(W / 2 - 9, 1322, 18, 48); c.strokeRect(W / 2 - 9, 1322, 18, 48);
+    const fl = 1 + Math.sin(t * 16) * 0.14;
+    c.save(); c.translate(W / 2, 1304); c.scale(fl, fl);
+    c.fillStyle = '#FACC15'; c.beginPath(); c.ellipse(0, 0, 12, 20, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#FFF'; c.beginPath(); c.ellipse(0, 4, 5, 10, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+}
+
+// --- ZECA, O ET NA CLT: BACKGROUNDS & PROPS (UFO CRASH, MERCADINHO, BOLETO, PROGRESSO NAVE) ---
+function drawChibiCrashSite(c, t) {
+  const C_INK = '#2C3144';
+  // Starry Brazilian backyard night sky
+  const sky = c.createLinearGradient(0, 0, 0, 1260);
+  sky.addColorStop(0, '#0F172A'); sky.addColorStop(0.6, '#1E3A5F'); sky.addColorStop(1, '#2563EB');
+  c.fillStyle = sky; c.fillRect(0, 0, W, 1260);
+  // Twinkling stars + crescent moon
+  for (let i = 0; i < 28; i++) {
+    c.fillStyle = 'rgba(254,240,138,0.85)';
+    const sx = hash(i * 13) * W, sy = hash(i * 7) * 620;
+    const r = 3 + (Math.sin(t * 5 + i) > 0 ? 2.5 : 0);
+    c.beginPath(); c.arc(sx, sy, r, 0, Math.PI * 2); c.fill();
+  }
+  c.fillStyle = '#FEF08A'; c.beginPath(); c.arc(880, 210, 56, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#142240'; c.beginPath(); c.arc(902, 198, 50, 0, Math.PI * 2); c.fill();
+
+  // Backyard wooden fence across horizon
+  c.fillStyle = '#8C5A32'; c.strokeStyle = C_INK; c.lineWidth = 6;
+  for (let fx = 0; fx < W; fx += 96) {
+    c.beginPath(); c.roundRect(fx, 1020, 86, 250, [14, 14, 0, 0]); c.fill(); c.stroke();
+  }
+  // Green backyard lawn
+  c.fillStyle = '#228B4E'; c.fillRect(0, 1240, W, 680);
+  c.beginPath(); c.moveTo(0, 1240); c.lineTo(W, 1240); c.stroke();
+
+  // Crashed Smoking UFO Saucer tilted in the grass on the right!
+  c.save(); c.translate(700, 1185); c.rotate(-0.24);
+  // Rising cartoon smoke puffs
+  for (let s = 0; s < 4; s++) {
+    const sy = -150 - ((t * 95 + s * 68) % 260);
+    const sx = -20 + Math.sin(t * 3 + s) * 26;
+    const sr = 26 + ((t * 25 + s * 14) % 28);
+    c.fillStyle = 'rgba(226,232,240,0.68)';
+    c.beginPath(); c.arc(sx, sy, sr, 0, Math.PI * 2); c.fill();
+  }
+  // Glass dome with crack
+  c.fillStyle = '#7DD3FC'; c.strokeStyle = C_INK; c.lineWidth = 7;
+  c.beginPath(); c.arc(0, -34, 108, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(-22, -135); c.lineTo(6, -92); c.lineTo(-12, -55); c.stroke();
+  // Metallic saucer hull
+  c.fillStyle = '#CBD5E1';
+  c.beginPath(); c.ellipse(0, -14, 215, 58, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  // Blinking green/red alien lights on hull
+  for (let i = -2; i <= 2; i++) {
+    c.fillStyle = (Math.floor(t * 6 + i) % 2 === 0) ? '#4ADE80' : '#EF4444';
+    c.beginPath(); c.arc(i * 68, -14, 14, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+  c.restore();
+}
+
+function drawChibiMinimarket(c, t) {
+  const C_INK = '#2C3144';
+  // Warm Brazilian neighborhood grocery interior
+  c.fillStyle = '#FEF3C7'; c.fillRect(0, 0, W, 1280);
+  // Top sign MERCADINHO DA CIDA
+  c.fillStyle = '#DC2626'; c.strokeStyle = C_INK; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(145, 130, 790, 118, 22); c.fill(); c.stroke();
+  c.fillStyle = '#FEF08A'; c.font = '900 50px "Segoe UI", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('MERCADINHO DA CIDA', W / 2, 190, 740);
+
+  // Stocked grocery shelves on left & right!
+  const drawShelf = (sx, sw) => {
+    c.fillStyle = '#E2E8F0'; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.fillRect(sx, 360, sw, 820); c.strokeRect(sx, 360, sw, 820);
+    const cols = ['#EF4444', '#3B82F6', '#FACC15', '#22C55E', '#F97316', '#A855F7'];
+    for (let row = 0; row < 4; row++) {
+      const ry = 530 + row * 185;
+      c.fillStyle = '#94A3B8'; c.fillRect(sx, ry, sw, 20); c.strokeRect(sx, ry, sw, 20);
+      for (let item = 0; item < 4; item++) {
+        c.fillStyle = cols[(row * 3 + item) % cols.length];
+        c.beginPath(); c.roundRect(sx + 18 + item * 82, ry - 92, 66, 92, 10); c.fill(); c.stroke();
+      }
+    }
+  };
+  drawShelf(40, 360);
+  drawShelf(680, 360);
+
+  // Hanging yellow promotional price tags!
+  for (const [px, lbl, pr] of [[540, 'CAFÉ', 'R$ 18'], [220, 'ARROZ', 'R$ 22']]) {
+    c.fillStyle = '#FACC15'; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.beginPath(); c.roundRect(px - 88, 300, 176, 102, 16); c.fill(); c.stroke();
+    c.fillStyle = C_INK; c.font = '900 28px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(lbl, px, 332);
+    c.fillStyle = '#DC2626'; c.font = '900 40px Arial'; c.fillText(pr, px, 374);
+  }
+
+  // Tile floor + grocery checkout counter
+  c.fillStyle = '#D6D3D1'; c.fillRect(0, 1280, W, 640);
+  c.beginPath(); c.moveTo(0, 1280); c.lineTo(W, 1280); c.stroke();
+  c.fillStyle = '#2563EB'; c.fillRect(0, 1465, W, 455); c.strokeRect(-10, 1465, W + 20, 465);
+  c.fillStyle = '#E2E8F0'; c.fillRect(0, 1465, W, 48); c.strokeRect(-10, 1465, W + 20, 48);
+  // Cash register box on right side of counter
+  c.fillStyle = '#334155'; c.beginPath(); c.roundRect(790, 1345, 220, 120, 14); c.fill(); c.stroke();
+  c.fillStyle = '#4ADE80'; c.font = '900 32px monospace'; c.textAlign = 'center'; c.fillText('R$ 0,00', 900, 1405);
+}
+
+function drawBoletoProp(c, u, t, mode = 'bomb') {
+  const C_INK = '#2C3144';
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 740); c.scale(sc, sc);
+  if (mode === 'wet') {
+    // Blue bucket of water with boleto dunked inside + cartoon splash!
+    c.save(); c.translate(0, -70); c.rotate(-0.14);
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = C_INK; c.lineWidth = 8;
+    c.beginPath(); c.roundRect(-175, -135, 350, 220, 16); c.fill(); c.stroke();
+    c.fillStyle = '#DC2626'; c.font = '900 38px Arial'; c.textAlign = 'center'; c.fillText('BOLETO', 0, -76);
+    c.fillStyle = '#111827';
+    for (let b = 0; b < 15; b++) c.fillRect(-135 + b * 18, -32, b % 3 === 0 ? 11 : 5, 68);
+    c.restore();
+    // Water splashes!
+    c.fillStyle = '#7DD3FC'; c.strokeStyle = '#0284C7'; c.lineWidth = 6;
+    for (const [sx, sy, sr] of [[-210, -25, 32], [-150, -70, 22], [160, -68, 24], [215, -20, 34]]) {
+      c.beginPath(); c.arc(sx, sy - Math.abs(Math.sin(t * 9 + sx)) * 28, sr, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
+    // Blue plastic bucket
+    c.fillStyle = '#0284C7'; c.strokeStyle = C_INK; c.lineWidth = 9;
+    c.beginPath(); c.moveTo(-210, 0); c.lineTo(210, 0); c.lineTo(170, 225); c.lineTo(-170, 225); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#38BDF8'; c.beginPath(); c.ellipse(0, 0, 210, 34, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#FACC15'; c.beginPath(); c.roundRect(-195, 72, 390, 74, 16); c.fill(); c.stroke();
+    c.fillStyle = C_INK; c.font = '900 38px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('BOMBA DESARMADA?!', 0, 110, 360);
+  } else {
+    // Giant Brazilian BOLETO BANCÁRIO treated like a ticking bomb!
+    const bw = 760, bh = 420;
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = C_INK; c.lineWidth = 10;
+    c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 22); c.fill(); c.stroke();
+    c.fillStyle = '#DC2626';
+    c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, 92, [22, 22, 0, 0]); c.fill(); c.stroke();
+    c.fillStyle = '#FFFFFF'; c.font = '900 44px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('BOLETO BANCÁRIO • ALERTA!', 0, -bh / 2 + 48, bw - 60);
+    // Flashing VENCE HOJE 00:00 pill
+    const blink = Math.floor(t * 6) % 2 === 0;
+    c.fillStyle = blink ? '#FEF08A' : '#FCA5A5'; c.strokeStyle = '#DC2626'; c.lineWidth = 6;
+    c.beginPath(); c.roundRect(-270, -82, 540, 82, 16); c.fill(); c.stroke();
+    c.fillStyle = '#991B1B'; c.font = '900 46px "Consolas", monospace';
+    c.fillText('VENCE HOJE • 00:00', 0, -40, 500);
+    // Giant barcode bars
+    c.fillStyle = '#111827';
+    for (let b = 0; b < 30; b++) {
+      const w = (b % 4 === 0) ? 13 : (b % 2 === 0 ? 8 : 4);
+      c.fillRect(-310 + b * 21, 32, w, 128);
+    }
+    drawSparkle(c, -355, -185, 24, t, '#EF4444');
+    drawSparkle(c, 355, 175, 24, t + 0.8, '#FACC15');
+  }
+  c.restore();
+}
+
+function drawShipProgressProp(c, u, t, parts = 1, total = 10, item = 'PARAFUSO ESPACIAL') {
+  const C_INK = '#2C3144';
+  const sc = crvOvershoot(clamp(u * 2.4));
+  c.save(); c.translate(W / 2, 740); c.scale(sc, sc);
+  const bw = 780, bh = 390;
+  c.fillStyle = '#0F172A'; c.strokeStyle = '#4ADE80'; c.lineWidth = 11;
+  c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 28); c.fill(); c.stroke();
+  c.fillStyle = '#4ADE80'; c.font = '900 38px "Consolas", monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('CONSERTO DA NAVE • TEMP. 1', 0, -135, bw - 60);
+  c.fillStyle = '#FFFFFF'; c.font = '900 54px Arial';
+  c.fillText(`+1 ${item}`, 0, -48, bw - 60);
+  // Progress bar
+  c.fillStyle = '#1E293B'; c.strokeStyle = '#334155'; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(-310, 22, 620, 68, 34); c.fill(); c.stroke();
+  const fillW = Math.max(72, (parts / total) * 620 * crvSCurve(clamp(u * 1.6)));
+  c.fillStyle = '#4ADE80';
+  c.beginPath(); c.roundRect(-310, 22, fillW, 68, 34); c.fill();
+  c.fillStyle = '#FDE047'; c.font = '900 44px "Consolas", monospace';
+  c.fillText(`PEÇAS: ${parts} / ${total}`, 0, 140);
+  drawSparkle(c, -345, -165, 26, t, '#4ADE80');
+  drawSparkle(c, 345, 155, 24, t + 1, '#FDE047');
+  c.restore();
+}
+
+function drawEpTag(c, label) {
+  c.save();
+  c.font = '900 32px "Segoe UI", Arial, sans-serif';
+  const tw = Math.ceil(c.measureText(label).width) + 56;
+  c.fillStyle = '#0F172A'; c.strokeStyle = '#4ADE80'; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(W - tw - 40, 70, tw, 64, 16); c.fill(); c.stroke();
+  c.fillStyle = '#4ADE80'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(label, W - tw / 2 - 40, 103);
+  c.restore();
+}
+
+function drawChoiceCards(c, cfg, u, t) {
+  const C_INK = '#2C3144';
+  const sc = crvOvershoot(clamp(u * 2.6));
+  c.save();
+  // Header banner: VOCÊ ESCOLHE O EP. 02!
+  c.save(); c.translate(W / 2, 315); c.scale(sc, sc);
+  c.fillStyle = '#0F172A'; c.strokeStyle = '#FACC15'; c.lineWidth = 9;
+  c.beginPath(); c.roundRect(-390, -56, 780, 112, 24); c.fill(); c.stroke();
+  c.fillStyle = '#FDE047'; c.font = '900 46px "Segoe UI", Arial, sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(cfg.title || 'VOCÊ ESCOLHE O PRÓXIMO EP!', 0, 2, 720);
+  c.restore();
+
+  // Option A & Option B vibrant vote cards!
+  const cards = [
+    { key: 'A', label: cfg.a, y: 505, bg: '#2563EB', badge: '#FACC15', fg: '#FFFFFF', delay: 0.06 },
+    { key: 'B', label: cfg.b, y: 695, bg: '#16A34A', badge: '#FDE047', fg: '#FFFFFF', delay: 0.22 }
+  ];
+  for (const cd of cards) {
+    const cu = clamp((u - cd.delay) * 2.8);
+    const csc = crvOvershoot(cu);
+    if (cu <= 0) continue;
+    c.save(); c.translate(W / 2, cd.y); c.scale(csc, csc);
+    c.shadowColor = 'rgba(0,0,0,0.48)'; c.shadowBlur = 16; c.shadowOffsetY = 8;
+    c.fillStyle = cd.bg; c.strokeStyle = '#FFFFFF'; c.lineWidth = 9;
+    c.beginPath(); c.roundRect(-410, -72, 820, 144, 28); c.fill(); c.stroke();
+    c.shadowBlur = 0; c.shadowOffsetY = 0;
+    // Left circle badge A / B
+    c.fillStyle = cd.badge; c.strokeStyle = C_INK; c.lineWidth = 7;
+    c.beginPath(); c.arc(-320, 0, 50, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = C_INK; c.font = '900 62px "Segoe UI", Arial, sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(cd.key, -320, 4);
+    // Option text
+    c.fillStyle = cd.fg; c.font = '900 50px "Segoe UI", Arial, sans-serif';
+    c.textAlign = 'left';
+    c.fillText(cd.label, -245, 3, 620);
+    c.restore();
+  }
+  drawSparkle(c, 110, 430, 24, t, '#FDE047');
+  drawSparkle(c, 965, 765, 24, t + 0.9, '#4ADE80');
+  c.restore();
+}
+
+// --- 2D CHIBI-REDONDO CHARACTER RIG ("OLHO AZUL" / "NESTA CIDADE" — CHAR-CHIBI-2D) ---
+function drawChibiChar(c, opts) {
+  const {
+    x = W / 2, y = 1320, scale = 1, t = 0,
+    skin = '#EBC09A',
+    outfit = 'casual_red',
+    hair = 'spiky',          // spiky, bun, afro, white_sides, ponytail, slick, bangs, cap, pilot_cap, helmet, crown, straw_hat
+    hairColor = null,
+    glasses = false,
+    mustache = false,
+    beard = false,
+    expr = 'happy',          // happy, happy_blink, neutral, angry, shock, sad, worried, stars, smug, sweat
+    pose = 'idle',           // idle, walk, wave, point, hands_up, sad_slump, hold_box
+    flipX = false,
+    lookX = 0,               // -1..1 horizontal eye gaze
+    lookY = 0,               // -1..1 vertical eye gaze
+    coinsInPocket = false,
+    chestCounter = null,     // e.g. '9.840' or { from: 20, to: 0 } animated across scene!
+    sceneU = 0,
+    badge = null,
+    badgeColor = '#FDE047',
+    talking = false
+  } = opts;
+
+  const C_INK = '#2C3144';
+  c.save();
+  c.translate(x, y);
+  if (flipX) c.scale(-1, 1);
+  c.scale(scale, scale);
+
+  const bob = pose === 'walk' ? Math.abs(Math.sin(t * 10)) * 12 : Math.sin(t * 3.6) * 3.5;
+
+  // Ground shadow
+  c.fillStyle = 'rgba(0,0,0,0.20)';
+  c.beginPath(); c.ellipse(0, 8, 90, 18, 0, 0, Math.PI * 2); c.fill();
+
+  const legH = 128, torsoH = 160, torsoW = 164;
+  const hipY = -legH - bob;
+  const torsoY = hipY - torsoH + 10;
+  const headRx = 94, headRy = 82;
+  const headCy = torsoY - headRy + 18;
+
+  const chibiOutfits = {
+    casual_red:     { top: '#DF483B', sleeve: '#DF483B', pants: '#3B4861', shoe: '#5A4035', pocket: true },
+    casual_blue:    { top: '#3B82C4', sleeve: '#3B82C4', pants: '#475569', shoe: '#5A4035', pocket: true },
+    casual_green:   { top: '#43A069', sleeve: '#43A069', pants: '#C9BA98', shoe: '#7C4A2D', pocket: true },
+    casual_orange:  { top: '#F0983E', sleeve: '#F0983E', pants: '#3B4861', shoe: '#E2E8F0', pocket: true },
+    casual_yellow:  { top: '#E8C547', sleeve: '#E8C547', pants: '#3B4861', shoe: '#C84B4B', pocket: true },
+    casual_purple:  { top: '#8B62B8', sleeve: '#8B62B8', pants: '#3B4861', shoe: '#5A4035', pocket: true },
+    overalls:       { top: '#DF483B', sleeve: '#DF483B', pants: '#3668B8', shoe: '#7C4A2D', overalls: '#3668B8' },
+    teacher:        { top: '#44A8C4', sleeve: '#44A8C4', pants: '#3B4E73', shoe: '#7C4A2D', skirt: '#3B4E73', pocket: true },
+    baker:          { top: '#F8FAFC', sleeve: '#F8FAFC', pants: '#475569', shoe: '#334155', apron: '#EFE9DC' },
+    mercadinho:     { top: '#38BDF8', sleeve: '#38BDF8', pants: '#334155', shoe: '#1E293B', apron: '#1D4ED8', nameTag: 'ZECA' },
+    dona_cida:      { top: '#DB2777', sleeve: '#DB2777', pants: '#475569', shoe: '#7C4A2D', apron: '#FEF3C7', skirt: '#831843' },
+    princess:       { top: '#F393BD', sleeve: '#F393BD', pants: '#E2E8F0', shoe: '#EC4899', skirt: '#F393BD', pocket: true },
+    // Seamless compatibility with existing Blocky outfit IDs!
+    suit:           { top: '#5B6B82', sleeve: '#5B6B82', pants: '#334155', shoe: '#2A2633', collar: true, tie: '#DC2626' },
+    investor:       { top: '#1E3A5F', sleeve: '#1E3A5F', pants: '#0F172A', shoe: '#1E1B24', collar: true, tie: '#F59E0B' },
+    valdir:         { top: '#43A069', sleeve: '#43A069', pants: '#B6A88A', shoe: '#7C4A2D', pocket: true },
+    builder:        { top: '#2B4C8C', sleeve: '#2B4C8C', pants: '#1E293B', shoe: '#2A2633', collar: true, tie: '#FACC15' },
+    hoodie:         { top: '#6366F1', sleeve: '#6366F1', pants: '#334155', shoe: '#E2E8F0', pocket: true },
+    captain:        { top: '#1E293B', sleeve: '#1E293B', pants: '#0F172A', shoe: '#111827', collar: true, tie: '#0F172A', stripe: '#FACC15' },
+    attendant:      { top: '#2563EB', sleeve: '#2563EB', pants: '#1E293B', shoe: '#1E293B', tie: '#FDE047' },
+    arnaldo:        { top: '#64748B', sleeve: '#64748B', pants: '#334155', shoe: '#475569', pocket: true },
+    gym_bro:        { top: '#1E2433', sleeve: skin,      pants: '#0F172A', shoe: '#EC4899', stripe: '#EC4899' },
+    photographer:   { top: '#3B4861', sleeve: '#3B4861', pants: '#1E293B', shoe: '#334155', stripe: '#38BDF8', pocket: true },
+    groom:          { top: '#1E2433', sleeve: '#1E2433', pants: '#0F172A', shoe: '#111827', collar: true, tie: '#FFFFFF' },
+    police:         { top: '#1E293B', sleeve: '#1E293B', pants: '#0F172A', shoe: '#111827', badge: true },
+    bento:          { top: '#F8FAFC', sleeve: '#F8FAFC', pants: '#3B4861', shoe: '#5A4035', apron: '#8B5A2B' },
+    worker:         { top: '#3B82C4', sleeve: '#3B82C4', pants: '#3B4861', shoe: '#5A4035', pocket: true }
+  };
+  const o = chibiOutfits[outfit] || chibiOutfits.casual_blue;
+  const hCol = hairColor || (hair === 'white_sides' ? '#E2E8F0' : hair === 'bun' ? '#4A5568' : hair === 'afro' ? '#1E1B18' : '#5C3824');
+
+  // --- 1. SLIM GAPPED LEGS + DOME SHOES ---
+  const legAng = pose === 'walk' ? Math.sin(t * 10) * 0.28 : 0;
+  for (const [side, ang] of [[-1, legAng], [1, -legAng]]) {
+    c.save();
+    c.translate(side * 34, hipY);
+    c.rotate(ang);
+    c.fillStyle = o.pants; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    c.fillRect(-21, 0, 42, legH - 12);
+    c.fillStyle = 'rgba(0,0,0,0.10)'; c.fillRect(6, 0, 15, legH - 12);
+    c.strokeRect(-21, 0, 42, legH - 12);
+    // Dome shoe (half-circle rounded top + flat sole!)
+    c.fillStyle = o.shoe || '#7C4A2D';
+    c.beginPath();
+    c.arc(side * 4, legH, 30, Math.PI, 0);
+    c.closePath(); c.fill(); c.stroke();
+    c.restore();
+  }
+
+  // --- 2. CURVED FLEXIBLE RUBBER-HOSE ARMS ---
+  const drawChibiArm = (side) => {
+    const sx = side * (torsoW / 2 - 4);
+    const sy = torsoY + 34;
+    let cx = side * (torsoW / 2 + 20), cy = torsoY + 95;
+    let ex = side * (torsoW / 2 + 12), ey = torsoY + 150;
+    if (pose === 'hands_up') {
+      // Iconic symmetrical U-curve arms raised in joy (vid2_full_1.png!)
+      cx = side * (torsoW / 2 + 52); cy = torsoY + 24;
+      ex = side * (torsoW / 2 + 34); ey = torsoY - 122 + Math.sin(t * 8 + side) * 6;
+    } else if (pose === 'wave' && side === 1) {
+      cx = torsoW / 2 + 54; cy = torsoY + 18;
+      ex = torsoW / 2 + 44 + Math.sin(t * 12) * 14; ey = torsoY - 102;
+    } else if (pose === 'point' && side === 1) {
+      cx = torsoW / 2 + 65; cy = torsoY + 26;
+      ex = torsoW / 2 + 122; ey = torsoY + 16;
+    } else if (pose === 'walk') {
+      const sw = Math.sin(t * 10) * 28 * side;
+      cx = side * (torsoW / 2 + 18); cy = torsoY + 92;
+      ex = side * (torsoW / 2 + 14) + sw; ey = torsoY + 144;
+    } else if (pose === 'sad_slump') {
+      cx = side * (torsoW / 2 + 14); cy = torsoY + 105;
+      ex = side * (torsoW / 2 - 4); ey = torsoY + 154;
+    } else {
+      ex += Math.sin(t * 3.6 + side) * 3;
+    }
+
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    // Outer outline stroke
+    c.strokeStyle = C_INK; c.lineWidth = 38;
+    c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(cx, cy, ex, ey); c.stroke();
+    // Inner sleeve color stroke
+    c.strokeStyle = o.sleeve; c.lineWidth = 26;
+    c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(cx, cy, ex, ey); c.stroke();
+    // Cute circular hand at tip
+    c.fillStyle = skin; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.beginPath(); c.arc(ex, ey, 18, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.restore();
+  };
+  drawChibiArm(-1);
+  drawChibiArm(1);
+
+  // --- 3. TORSO (Rounded Shoulders + Pocket / Overalls / Skirt / Apron) ---
+  c.save();
+  c.fillStyle = o.top; c.strokeStyle = C_INK; c.lineWidth = 6; c.lineJoin = 'round';
+  c.beginPath(); c.roundRect(-torsoW / 2, torsoY, torsoW, torsoH, [44, 44, 10, 10]); c.fill();
+  c.save(); c.clip();
+  // Soft storybook right/bottom shading
+  c.fillStyle = 'rgba(0,0,0,0.09)';
+  c.fillRect(torsoW / 2 - 22, torsoY, 26, torsoH);
+  c.fillRect(-torsoW / 2, torsoY + torsoH - 12, torsoW, 14);
+
+  if (o.overalls) {
+    // Blue denim overalls with straps, 2 yellow buttons & stitched chest pocket (vid2_full_1.png!)
+    c.fillStyle = o.overalls; c.strokeStyle = C_INK; c.lineWidth = 5;
+    c.fillRect(-torsoW / 2, torsoY + 62, torsoW, torsoH - 62);
+    c.strokeRect(-torsoW / 2, torsoY + 62, torsoW, torsoH - 62);
+    // Straps
+    c.fillRect(-58, torsoY, 26, 68); c.strokeRect(-58, torsoY, 26, 68);
+    c.fillRect(32, torsoY, 26, 68); c.strokeRect(32, torsoY, 26, 68);
+    // Yellow buttons
+    c.fillStyle = '#FACC15';
+    c.beginPath(); c.arc(-45, torsoY + 62, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(45, torsoY + 62, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    // Stitched chest pocket
+    c.fillStyle = '#2A559C';
+    c.beginPath(); c.roundRect(-28, torsoY + 80, 56, 36, 8); c.fill(); c.stroke();
+  }
+  if (o.apron) {
+    c.fillStyle = o.apron; c.strokeStyle = C_INK; c.lineWidth = 5;
+    c.fillRect(-56, torsoY + 38, 112, torsoH - 38); c.strokeRect(-56, torsoY + 38, 112, torsoH - 38);
+    if (o.nameTag) {
+      c.fillStyle = '#FACC15'; c.fillRect(-38, torsoY + 52, 76, 28); c.strokeRect(-38, torsoY + 52, 76, 28);
+      c.save(); if (flipX) c.scale(-1, 1);
+      c.fillStyle = C_INK; c.font = '900 18px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(o.nameTag, 0, torsoY + 67, 68);
+      c.restore();
+    } else {
+      c.beginPath(); c.roundRect(-26, torsoY + 82, 52, 34, 8); c.stroke();
+    }
+  }
+  if (o.collar) {
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = C_INK; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(-26, torsoY); c.lineTo(26, torsoY); c.lineTo(0, torsoY + 52); c.closePath(); c.fill(); c.stroke();
+  }
+  if (o.tie) {
+    c.fillStyle = o.tie; c.strokeStyle = C_INK; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(-9, torsoY + 18); c.lineTo(9, torsoY + 18); c.lineTo(13, torsoY + 110); c.lineTo(0, torsoY + 130); c.lineTo(-13, torsoY + 110); c.closePath(); c.fill(); c.stroke();
+  }
+  if (o.stripe) {
+    c.fillStyle = o.stripe; c.fillRect(-torsoW / 2, torsoY + 90, torsoW, 22);
+  }
+  c.restore();
+  c.beginPath(); c.roundRect(-torsoW / 2, torsoY, torsoW, torsoH, [44, 44, 10, 10]); c.stroke();
+
+  // Signature Front Center Pocket (with optional peeking R$ 1 coins or glowing word-counter!)
+  if (chestCounter !== null && chestCounter !== undefined) {
+    let valStr = String(chestCounter);
+    let numVal = Number(String(chestCounter).replace(/\./g, ''));
+    if (typeof chestCounter === 'object') {
+      const cur = Math.round(lerp(chestCounter.from, chestCounter.to, clamp(sceneU)));
+      numVal = cur;
+      valStr = cur.toLocaleString('pt-BR');
+    }
+    const isZero = numVal === 0;
+    const isLow = numVal > 0 && numVal <= 50;
+    const ledCol = isZero ? '#FDE047' : (isLow ? (Math.sin(t * 10) > 0 ? '#EF4444' : '#FCA5A5') : '#4ADE80');
+    c.fillStyle = '#141824'; c.strokeStyle = isZero ? '#FACC15' : C_INK; c.lineWidth = 5;
+    c.beginPath(); c.roundRect(-58, torsoY + 52, 116, 54, 14); c.fill(); c.stroke();
+    c.save();
+    if (flipX) c.scale(-1, 1);
+    c.fillStyle = ledCol; c.font = '900 32px "Consolas", monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(valStr, 0, torsoY + 80, 102);
+    c.restore();
+  } else if (o.pocket) {
+    if (coinsInPocket) {
+      for (const [cx, cy] of [[-14, torsoY + 94], [4, torsoY + 90], [18, torsoY + 94]]) {
+        c.fillStyle = '#FACC15'; c.strokeStyle = C_INK; c.lineWidth = 4;
+        c.beginPath(); c.arc(cx, cy, 18, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = '#E2E8F0'; c.beginPath(); c.arc(cx, cy, 11, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.fillStyle = o.top; c.strokeStyle = C_INK; c.lineWidth = 5;
+    c.beginPath(); c.roundRect(-30, torsoY + 94, 60, 40, 10); c.fill(); c.stroke();
+  }
+
+  // Optional Trapezoid Skirt (teacher / princess)
+  if (o.skirt) {
+    c.fillStyle = o.skirt; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.beginPath();
+    c.moveTo(-torsoW / 2, torsoY + torsoH - 22);
+    c.lineTo(torsoW / 2, torsoY + torsoH - 22);
+    c.lineTo(torsoW / 2 + 18, torsoY + torsoH + 34);
+    c.lineTo(-torsoW / 2 - 18, torsoY + torsoH + 34);
+    c.closePath(); c.fill(); c.stroke();
+  }
+  c.restore();
+
+  // --- 4. WIDE ROUND HEAD + SIDE EARS ---
+  c.save();
+  c.translate(0, headCy);
+
+  // Back hair shapes (bun / ponytail / afro back)
+  if (hair === 'bun') {
+    c.fillStyle = hCol; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.beginPath(); c.arc(0, -headRy - 20, 34, 0, Math.PI * 2); c.fill(); c.stroke();
+  } else if (hair === 'ponytail') {
+    c.fillStyle = hairColor || '#C9823A'; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(headRx - 10, -34); c.quadraticCurveTo(headRx + 46, -16, headRx + 28, 42);
+    c.quadraticCurveTo(headRx + 6, 18, headRx - 8, 8); c.closePath(); c.fill(); c.stroke();
+  }
+
+  // Cute rounded side ears!
+  for (const side of [-1, 1]) {
+    c.fillStyle = skin; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.beginPath(); c.ellipse(side * (headRx - 2), 4, 17, 22, side * 0.15, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+
+  // Main wide oval head
+  c.fillStyle = skin; c.strokeStyle = C_INK; c.lineWidth = 6;
+  c.beginPath(); c.ellipse(0, 0, headRx, headRy, 0, 0, Math.PI * 2); c.fill();
+  c.save(); c.clip();
+  // Subtle lower rim shading
+  c.fillStyle = 'rgba(0,0,0,0.07)';
+  c.beginPath(); c.ellipse(0, 14, headRx, headRy, 0, 0, Math.PI); c.fill();
+  // Organic front hairline cap
+  if (['spiky', 'slick', 'bangs', 'ponytail', 'bun'].includes(hair)) {
+    c.fillStyle = hair === 'ponytail' ? (hairColor || '#C9823A') : hCol;
+    c.beginPath();
+    c.ellipse(0, -headRy + 12, headRx + 6, 46, 0, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = C_INK; c.lineWidth = 5; c.stroke();
+  } else if (hair === 'white_sides') {
+    // Subtle white rim on bald top (vid1_full_1.png!)
+    c.fillStyle = '#F1F5F9';
+    c.fillRect(-52, -headRy, 104, 12);
+  }
+  c.restore();
+  c.beginPath(); c.ellipse(0, 0, headRx, headRy, 0, 0, Math.PI * 2); c.stroke();
+
+  // Top Hair Silhouettes (Spiky tufts / Afro curls / Elder side tufts / Hats!)
+  if (hair === 'spiky') {
+    c.fillStyle = hCol; c.strokeStyle = C_INK; c.lineWidth = 6; c.lineJoin = 'round'; c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(-48, -headRy + 12);
+    c.lineTo(-28, -headRy - 22); c.lineTo(-8, -headRy - 2);
+    c.lineTo(12, -headRy - 34);  c.lineTo(26, -headRy - 6);
+    c.lineTo(48, -headRy - 20);  c.lineTo(48, -headRy + 12);
+    c.fill(); c.stroke();
+  } else if (hair === 'afro') {
+    c.fillStyle = hCol; c.strokeStyle = C_INK; c.lineWidth = 6;
+    const puffs = [[-78, -26, 26], [-62, -62, 30], [-22, -82, 32], [22, -82, 32], [62, -62, 30], [78, -26, 26]];
+    for (const [px, py, pr] of puffs) { c.beginPath(); c.arc(px, py, pr, 0, Math.PI * 2); c.fill(); c.stroke(); }
+  } else if (hair === 'white_sides') {
+    c.fillStyle = '#F8FAFC'; c.strokeStyle = C_INK; c.lineWidth = 6;
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.ellipse(side * (headRx - 10), -26, 18, 34, side * -0.25, 0, Math.PI * 2);
+      c.fill(); c.stroke();
+    }
+  } else if (hair === 'crown') {
+    c.fillStyle = '#FACC15'; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.beginPath();
+    c.moveTo(-44, -headRy + 4); c.lineTo(-54, -headRy - 48); c.lineTo(-18, -headRy - 20);
+    c.lineTo(0, -headRy - 56); c.lineTo(18, -headRy - 20); c.lineTo(54, -headRy - 48);
+    c.lineTo(44, -headRy + 4); c.closePath(); c.fill(); c.stroke();
+  } else if (hair === 'straw_hat') {
+    c.fillStyle = '#EAB308'; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.beginPath(); c.ellipse(0, -headRy + 10, headRx + 36, 20, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(0, -headRy + 6, 58, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+  } else if (hair === 'cap' || hair === 'pilot_cap') {
+    c.fillStyle = '#1E293B'; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.beginPath(); c.roundRect(-headRx + 4, -headRy - 24, headRx * 2 - 8, 46, 20); c.fill(); c.stroke();
+    c.fillStyle = '#FACC15'; c.beginPath(); c.arc(0, -headRy - 4, 11, 0, Math.PI * 2); c.fill();
+  } else if (hair === 'alien' || hair === 'alien_cap') {
+    // Adorable bobbing alien antennae (poking right out of the Mercadinho cap!)
+    const sway = Math.sin(t * 7) * 8;
+    c.strokeStyle = C_INK; c.lineWidth = 10; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(-28, -headRy + 4); c.quadraticCurveTo(-48 + sway, -headRy - 38, -56 + sway, -headRy - 62); c.stroke();
+    c.beginPath(); c.moveTo(28, -headRy + 4);  c.quadraticCurveTo(48 + sway, -headRy - 38, 56 + sway, -headRy - 62); c.stroke();
+    c.strokeStyle = skin; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(-28, -headRy + 4); c.quadraticCurveTo(-48 + sway, -headRy - 38, -56 + sway, -headRy - 62); c.stroke();
+    c.beginPath(); c.moveTo(28, -headRy + 4);  c.quadraticCurveTo(48 + sway, -headRy - 38, 56 + sway, -headRy - 62); c.stroke();
+    // Glowing antenna bulbs!
+    for (const bx of [-56 + sway, 56 + sway]) {
+      c.fillStyle = '#FDE047'; c.strokeStyle = C_INK; c.lineWidth = 5;
+      c.beginPath(); c.arc(bx, -headRy - 64, 14, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
+    if (hair === 'alien_cap') {
+      // Hilarious "human disguise" blue Mercadinho cap sitting right between the antennae!
+      c.fillStyle = '#1D4ED8'; c.strokeStyle = C_INK; c.lineWidth = 6;
+      c.beginPath(); c.arc(0, -headRy + 26, 76, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#1E40AF';
+      c.beginPath(); c.roundRect(-84, -headRy + 16, 178, 22, 11); c.fill(); c.stroke();
+      c.fillStyle = '#FACC15'; c.beginPath(); c.arc(0, -headRy - 4, 12, 0, Math.PI * 2); c.fill();
+    }
+  }
+
+  // Rosy coral cheeks
+  c.fillStyle = 'rgba(239,108,108,0.44)';
+  c.beginPath(); c.ellipse(-54, 24, 16, 9, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(54, 24, 16, 9, 0, 0, Math.PI * 2); c.fill();
+
+  // --- 5. SIGNATURE 4-LAYER BIG BLUE EYES ---
+  const blink = ((t + x * 0.007) % 2.6) < 0.11 && !['shock', 'stars', 'angry', 'happy_blink'].includes(expr);
+  const lx = clamp(lookX, -1, 1) * 8;
+  const ly = clamp(lookY, -1, 1) * 6;
+
+  if (blink || expr === 'happy_blink') {
+    c.strokeStyle = C_INK; c.lineWidth = 6.5; c.lineCap = 'round';
+    c.beginPath(); c.arc(-34, 2, 18, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
+    c.beginPath(); c.arc(34, 2, 18, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
+  } else if (expr === 'stars') {
+    for (const ex of [-34, 34]) {
+      c.fillStyle = '#FFFFFF'; c.strokeStyle = C_INK; c.lineWidth = 5;
+      c.beginPath(); c.arc(ex, -2, 25, 0, Math.PI * 2); c.fill(); c.stroke();
+      drawSparkle(c, ex, -2, 18, t, '#FDE047');
+    }
+  } else {
+    for (const ex of [-34, 34]) {
+      // Layer 1: Big white sclera
+      c.fillStyle = '#FFFFFF'; c.strokeStyle = C_INK; c.lineWidth = 5;
+      c.beginPath(); c.arc(ex, -2, 26, 0, Math.PI * 2); c.fill(); c.stroke();
+      // Layer 2: Outer dark royal-blue iris ring
+      c.fillStyle = '#1E40AF';
+      c.beginPath(); c.arc(ex + lx, -2 + ly, 16.5, 0, Math.PI * 2); c.fill();
+      // Layer 3: Vibrant blue iris
+      c.fillStyle = '#3B82F6';
+      c.beginPath(); c.arc(ex + lx, -2 + ly, 13.5, 0, Math.PI * 2); c.fill();
+      // Layer 4: Black pupil + double specular white highlights!
+      c.fillStyle = '#111827';
+      c.beginPath(); c.arc(ex + lx, -2 + ly, expr === 'shock' || expr === 'sweat' ? 6 : 7.8, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#FFFFFF';
+      c.beginPath(); c.arc(ex + lx - 5.5, -2 + ly - 5.5, 4.8, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(ex + lx + 5.5, -2 + ly + 5.0, 2.3, 0, Math.PI * 2); c.fill();
+
+      // Eyelid cut for smug / angry
+      if (expr === 'smug') {
+        c.fillStyle = skin; c.fillRect(ex - 28, -30, 56, 20);
+        c.strokeStyle = C_INK; c.lineWidth = 5;
+        c.beginPath(); c.moveTo(ex - 25, -10); c.lineTo(ex + 25, -10); c.stroke();
+      }
+    }
+  }
+
+  // Round glasses (red/dark rim like teacher in vid1_full_0.png!)
+  if (glasses) {
+    c.strokeStyle = outfit === 'teacher' ? '#B94A3E' : C_INK; c.lineWidth = 6;
+    c.beginPath(); c.arc(-34, -2, 31, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(34, -2, 31, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(-3, -2); c.lineTo(3, -2); c.stroke();
+  }
+
+  // Colored expressive eyebrows
+  c.strokeStyle = hCol === '#E2E8F0' ? '#94A3B8' : hCol;
+  c.lineWidth = 8; c.lineCap = 'round';
+  if (expr === 'angry') {
+    c.beginPath(); c.moveTo(-54, -40); c.lineTo(-16, -26); c.moveTo(54, -40); c.lineTo(16, -26); c.stroke();
+  } else if (expr === 'sad' || expr === 'worried' || expr === 'sweat') {
+    c.beginPath(); c.moveTo(-54, -30); c.lineTo(-18, -42); c.moveTo(18, -42); c.lineTo(54, -30); c.stroke();
+  } else if (expr === 'shock') {
+    c.beginPath(); c.arc(-34, -36, 18, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+    c.beginPath(); c.arc(34, -36, 18, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+  } else {
+    c.beginPath(); c.arc(-34, -30, 20, Math.PI * 1.18, Math.PI * 1.82); c.stroke();
+    c.beginPath(); c.arc(34, -30, 20, Math.PI * 1.18, Math.PI * 1.82); c.stroke();
+  }
+
+  // Delicate little curved nose
+  c.strokeStyle = 'rgba(44,49,68,0.62)'; c.lineWidth = 3.5; c.lineCap = 'round';
+  c.beginPath(); c.arc(0, 18, 6, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+
+  // Fluffy white beard/mustache (Seu Osvaldo / Seu Abel)
+  if (beard) {
+    c.fillStyle = '#F8FAFC'; c.strokeStyle = C_INK; c.lineWidth = 5;
+    c.beginPath(); c.arc(0, 44, 46, 0, Math.PI); c.quadraticCurveTo(-48, 30, -28, 34);
+    c.quadraticCurveTo(0, 28, 28, 34); c.quadraticCurveTo(48, 30, 46, 44); c.fill(); c.stroke();
+  } else if (mustache) {
+    c.fillStyle = '#F8FAFC'; c.strokeStyle = C_INK; c.lineWidth = 4.5;
+    c.beginPath(); c.ellipse(-15, 34, 20, 9, -0.08, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(15, 34, 20, 9, 0.08, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+
+  // --- 6. DETAILED STORYBOOK MOUTH ---
+  c.strokeStyle = C_INK; c.lineWidth = 5; c.lineCap = 'round';
+  const talkPhase = talking ? (Math.floor(t * 8) % 2) : 0;
+  if (expr === 'happy' || expr === 'happy_blink' || expr === 'stars' || (talking && talkPhase === 1 && !['sad', 'angry'].includes(expr))) {
+    // Detailed D-smile: burgundy cavity + white upper teeth + pink tongue!
+    c.save();
+    c.beginPath(); c.moveTo(-26, 35); c.lineTo(26, 35); c.arc(0, 35, 26, 0, Math.PI); c.closePath();
+    c.fillStyle = '#6B1D2A'; c.fill();
+    c.save(); c.clip();
+    c.fillStyle = '#FFFFFF'; c.fillRect(-28, 35, 56, 10);
+    c.fillStyle = '#E56B7F'; c.beginPath(); c.ellipse(0, 60, 18, 11, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+    c.beginPath(); c.moveTo(-26, 35); c.lineTo(26, 35); c.arc(0, 35, 26, 0, Math.PI); c.closePath();
+    c.stroke();
+    c.restore();
+  } else if (expr === 'shock') {
+    c.fillStyle = '#6B1D2A';
+    c.beginPath(); c.ellipse(0, 46, 15, 19, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  } else if (expr === 'worried') {
+    c.beginPath(); c.moveTo(-18, 44); c.quadraticCurveTo(-9, 36, 0, 44); c.quadraticCurveTo(9, 52, 18, 44); c.stroke();
+  } else if (expr === 'sweat') {
+    c.beginPath();
+    for (let i = -22; i <= 22; i += 5.5) {
+      const py = 45 + (Math.round(i / 5.5) % 2 === 0 ? -4 : 4);
+      if (i === -22) c.moveTo(i, py); else c.lineTo(i, py);
+    }
+    c.stroke();
+  } else if (expr === 'sad' || expr === 'angry') {
+    c.beginPath(); c.arc(0, 56, 18, Math.PI * 1.18, Math.PI * 1.82); c.stroke();
+  } else {
+    c.beginPath(); c.arc(0, 36, 16, 0.18 * Math.PI, 0.82 * Math.PI); c.stroke();
+  }
+
+  // Sweat droplets
+  if (expr === 'sweat') {
+    const sy = -36 + ((t * 42) % 24);
+    c.fillStyle = '#60C5FF'; c.strokeStyle = C_INK; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(78, sy - 14); c.quadraticCurveTo(88, sy + 6, 78, sy + 14); c.quadraticCurveTo(68, sy + 6, 78, sy - 14); c.fill(); c.stroke();
+  }
+
+  // Optional forehead HUD badge (lifted cleanly above alien antennae!)
+  if (badge) {
+    const by = (hair === 'alien' || hair === 'alien_cap') ? (-headRy - 92) : (-headRy - 48);
+    c.save();
+    if (flipX) c.scale(-1, 1);
+    c.font = '900 30px "Segoe UI", Arial, sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    c.strokeStyle = '#1E2030'; c.lineWidth = 10;
+    c.strokeText(badge, 0, by);
+    c.fillStyle = badgeColor;
+    c.fillText(badge, 0, by);
+    c.restore();
+  }
+
+  c.restore(); // end head
+
+  if (pose === 'hold_box') {
+    c.fillStyle = '#C89B6B'; c.strokeStyle = C_INK; c.lineWidth = 6;
+    c.fillRect(-72, torsoY + 54, 144, 98); c.strokeRect(-72, torsoY + 54, 144, 98);
+  }
+
+  c.restore(); // end chibi char
+}
+
+// --- 2D BLOCKY CHARACTER RIG ("TESTA ZERADA" — CHAR-BLOCKY-2D) ---
+function drawBlockyChar(c, opts) {
+  const {
+    x = W / 2, y = 1320, scale = 1, t = 0,
+    skin = '#D9A077',
+    outfit = 'suit',     // bento, suit, investor, young, security, lucia, bruno, gabriel_moto, gabriel_fiscal, inspector, worker
+    hair = 'slick',      // white_sides, slick, bun, cap, helmet, afro, bangs
+    glasses = false,
+    mustache = false,
+    expr = 'happy',      // happy, neutral, angry, shock, sad, stars, smug, sweat, talk
+    pose = 'idle',       // idle, walk, wave, point, hands_up, sad_slump, hold_box
+    flipX = false,
+    badge = null,        // e.g. 'PIX R$ 2', 'R$ 0', 'R$ 50M'
+    badgeColor = '#4ADE80',
+    talking = false
+  } = opts;
+
+  c.save();
+  c.translate(x, y);
+  if (flipX) c.scale(-1, 1);
+  c.scale(scale, scale);
+
+  const bob = pose === 'walk' ? Math.abs(Math.sin(t * 11)) * 14 : Math.sin(t * 4) * 3.5;
+
+  // Ground shadow
+  c.fillStyle = 'rgba(0,0,0,0.22)';
+  c.beginPath(); c.ellipse(0, 12, 92, 22, 0, 0, Math.PI * 2); c.fill();
+
+  const legH = 132, torsoH = 176, torsoW = 172, headW = 148, headH = 154;
+  const hipY = -legH - bob;
+  const torsoY = hipY - torsoH + 14;
+  const headY = torsoY - headH + 10;
+
+  // Palette per outfit
+  const outfits = {
+    bento:          { top: '#F8FAFC', apron: '#78350F', pants: '#334155', tie: null, sleeve: '#F8FAFC' },
+    suit:           { top: '#64748B', pants: '#334155', tie: '#DC2626', sleeve: '#64748B', collar: true },
+    investor:       { top: '#1E3A5F', pants: '#0F172A', tie: '#F59E0B', sleeve: '#1E3A5F', collar: true },
+    young:          { top: '#94A3B8', pants: '#475569', tie: null, sleeve: '#94A3B8', backpack: true },
+    security:       { top: '#1E293B', pants: '#0F172A', tie: '#0EA5E9', sleeve: '#1E293B', badge: true },
+    lucia:          { top: '#C084FC', pants: '#4C1D95', pearls: true, sleeve: '#C084FC' },
+    bruno:          { top: '#EF4444', pants: '#1E293B', chain: true, sleeve: '#EF4444' },
+    gabriel_moto:   { top: '#EA580C', pants: '#1E293B', stripe: '#FACC15', sleeve: '#EA580C' },
+    gabriel_fiscal: { top: '#2563EB', vest: '#FACC15', pants: '#1E293B', sleeve: '#2563EB' },
+    inspector:      { top: '#1E3A8A', vest: '#FACC15', pants: '#0F172A', sleeve: '#1E3A8A' },
+    worker:         { top: '#38BDF8', pants: '#334155', sleeve: '#38BDF8' },
+    lucas:          { top: '#4F46E5', pants: '#1E293B', sleeve: '#4F46E5' },
+    fabio:          { top: '#F97316', pants: '#334155', sleeve: '#F97316', chain: true },
+    osvaldo:        { top: '#93C5FD', pants: '#92400E', sleeve: '#93C5FD', flipflops: true },
+    influencer:     { top: '#EC4899', pants: '#111827', sleeve: '#EC4899', chain: true },
+    clara_casual:   { top: '#14B8A6', pants: '#334155', sleeve: '#14B8A6' },
+    clara_exec:     { top: '#0F172A', pants: '#1E293B', sleeve: '#0F172A', collar: true, tie: '#38BDF8' },
+    claudio:        { top: '#1E40AF', pants: '#1E3A8A', sleeve: '#1E40AF', stripe: '#FACC15' },
+    intern:         { top: '#38BDF8', pants: '#334155', sleeve: '#38BDF8', backpack: true },
+    marta:          { top: '#047857', pants: '#064E3B', sleeve: '#047857', pearls: true },
+    neuza:          { top: '#BE185D', apron: '#FDE047', pants: '#334155', sleeve: '#BE185D' },
+    barber_vip:     { top: '#111827', pants: '#0F172A', sleeve: '#111827', chain: true },
+    barber_simple:  { top: '#2563EB', apron: '#1E3A8A', pants: '#334155', sleeve: '#2563EB' },
+    antonio:        { top: '#B45309', pants: '#1E3A8A', sleeve: '#B45309', boots: true },
+    police:         { top: '#0F172A', pants: '#020617', sleeve: '#0F172A', badge: true },
+    valdir:         { top: '#15803D', pants: '#78716C', sleeve: '#15803D', collar: true },
+    builder:        { top: '#1E3A8A', pants: '#0F172A', sleeve: '#1E3A8A', collar: true, tie: '#FACC15' },
+    hoodie:         { top: '#6366F1', pants: '#1E293B', sleeve: '#6366F1', backpack: true },
+    captain:        { top: '#0F172A', pants: '#020617', sleeve: '#0F172A', collar: true, tie: '#0F172A', stripe: '#FACC15' },
+    attendant:      { top: '#1D4ED8', pants: '#0F172A', sleeve: '#1D4ED8', tie: '#FDE047' },
+    arnaldo:        { top: '#64748B', pants: '#1E293B', sleeve: '#64748B' },
+    gym_bro:        { top: '#111827', pants: '#0F172A', sleeve: '#D99E72', stripe: '#EC4899', chain: true },
+    photographer:   { top: '#334155', pants: '#1E293B', sleeve: '#334155', backpack: true, stripe: '#38BDF8' },
+    groom:          { top: '#0F172A', pants: '#020617', sleeve: '#0F172A', collar: true, tie: '#FFFFFF' },
+    mother_in_law:  { top: '#9D174D', pants: '#500724', sleeve: '#9D174D', pearls: true }
+  };
+  const o = outfits[outfit] || outfits.worker;
+
+  // --- LEGS (Blocky rounded rectangles with shoes) ---
+  const legAng = pose === 'walk' ? Math.sin(t * 11) * 0.32 : 0;
+  for (const [side, ang] of [[-1, legAng], [1, -legAng]]) {
+    c.save();
+    c.translate(side * 38, hipY);
+    c.rotate(ang);
+    c.fillStyle = o.pants; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.roundRect(-30, 0, 60, legH, 16); c.fill();
+    // 2-tone flat shadow
+    c.save(); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.16)'; c.fillRect(10, 0, 26, legH);
+    // Shoe cap, bright blue Havaianas flip-flop, or muddy brown work boots!
+    if (o.flipflops) {
+      c.fillStyle = skin; c.fillRect(-35, legH - 42, 70, 32);
+      c.fillStyle = '#38BDF8'; c.fillRect(-35, legH - 14, 70, 16);
+    } else if (o.boots) {
+      c.fillStyle = '#78350F'; c.fillRect(-35, legH - 46, 70, 48);
+      c.fillStyle = '#A16207'; c.fillRect(-35, legH - 14, 70, 16);
+    } else {
+      c.fillStyle = '#1E1B24'; c.fillRect(-35, legH - 26, 70, 30);
+    }
+    c.restore();
+    c.beginPath(); c.roundRect(-30, 0, 60, legH, 16); c.stroke();
+    c.restore();
+  }
+
+  // --- BACK ARM (for wave/point depth) ---
+  const drawArm = (side, rot) => {
+    c.save();
+    c.translate(side * (torsoW / 2 + 12), torsoY + 26);
+    c.rotate(rot);
+    c.fillStyle = o.sleeve; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.roundRect(-20, -14, 40, 128, 18); c.fill();
+    c.save(); c.clip();
+    // Hand skin cap
+    c.fillStyle = skin; c.fillRect(-24, 82, 48, 36);
+    c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(6, -14, 18, 128);
+    c.restore();
+    c.beginPath(); c.roundRect(-20, -14, 40, 128, 18); c.stroke();
+    c.restore();
+  };
+
+  let lRot = 0.08, rRot = -0.08;
+  if (pose === 'walk') { lRot = -legAng * 0.9; rRot = legAng * 0.9; }
+  else if (pose === 'wave') { rRot = -2.45 + Math.sin(t * 14) * 0.25; }
+  else if (pose === 'point') { rRot = -1.42; }
+  else if (pose === 'hands_up') { lRot = 2.4; rRot = -2.4; }
+  else if (pose === 'sad_slump') { lRot = 0.22; rRot = -0.22; }
+
+  drawArm(-1, lRot);
+  drawArm(1, rRot);
+
+  // --- TORSO (Blocky rounded rectangle + flat outfit details) ---
+  c.save();
+  c.fillStyle = o.top; c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(-torsoW / 2, torsoY, torsoW, torsoH, 26); c.fill();
+  c.save(); c.clip();
+  // Right-edge flat 2-tone shadow
+  c.fillStyle = 'rgba(0,0,0,0.13)'; c.fillRect(torsoW / 2 - 28, torsoY, 32, torsoH);
+  if (o.collar) {
+    c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.moveTo(-28, torsoY); c.lineTo(28, torsoY); c.lineTo(0, torsoY + 58); c.closePath(); c.fill();
+    c.strokeStyle = INK; c.lineWidth = 5; c.stroke();
+  }
+  if (o.tie) {
+    c.fillStyle = o.tie;
+    c.beginPath(); c.moveTo(-10, torsoY + 18); c.lineTo(10, torsoY + 18); c.lineTo(14, torsoY + 120); c.lineTo(0, torsoY + 140); c.lineTo(-14, torsoY + 120); c.closePath(); c.fill();
+    c.strokeStyle = INK; c.lineWidth = 4; c.stroke();
+  }
+  if (o.apron) {
+    c.fillStyle = o.apron;
+    c.fillRect(-62, torsoY + 42, 124, torsoH - 42);
+    c.strokeStyle = INK; c.lineWidth = 5; c.strokeRect(-62, torsoY + 42, 124, torsoH - 42);
+    c.fillStyle = '#FEF3C7'; c.fillRect(-34, torsoY + 72, 68, 42);
+  }
+  if (o.vest) {
+    c.fillStyle = o.vest;
+    c.fillRect(-torsoW / 2, torsoY + 12, torsoW, torsoH - 22);
+    c.fillStyle = '#E2E8F0'; c.fillRect(-torsoW / 2, torsoY + 110, torsoW, 24);
+    c.fillStyle = '#1E3A8A'; c.fillRect(-38, torsoY + 42, 76, 36);
+  }
+  if (o.pearls) {
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 4;
+    for (let p = -3; p <= 3; p++) {
+      c.beginPath(); c.arc(p * 16, torsoY + 34 + Math.abs(p) * 3, 9, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
+  }
+  if (o.chain) {
+    c.strokeStyle = '#FACC15'; c.lineWidth = 8;
+    c.beginPath(); c.arc(0, torsoY + 16, 34, 0.2, Math.PI - 0.2); c.stroke();
+  }
+  if (o.stripe) {
+    c.fillStyle = o.stripe; c.fillRect(-torsoW / 2, torsoY + 95, torsoW, 24);
+  }
+  if (o.backpack) {
+    c.fillStyle = '#475569';
+    c.fillRect(-58, torsoY, 20, torsoH); c.fillRect(38, torsoY, 20, torsoH);
+  }
+  c.restore();
+  c.beginPath(); c.roundRect(-torsoW / 2, torsoY, torsoW, torsoH, 26); c.stroke();
+  c.restore();
+
+  // --- HEAD (Rounded Square Block — signature Testa Zerada shape!) ---
+  c.save();
+  c.translate(0, headY + headH / 2);
+
+  // Back hair bun (if bun) or dark ponytail (if ponytail)
+  if (hair === 'bun') {
+    c.fillStyle = '#E2E8F0'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.arc(0, -headH / 2 - 22, 34, 0, Math.PI * 2); c.fill(); c.stroke();
+  } else if (hair === 'ponytail') {
+    c.fillStyle = '#3B2314'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.ellipse(headW / 2 + 12, -18, 24, 48, -0.25, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+
+  // Main rounded-square head
+  c.fillStyle = skin; c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(-headW / 2, -headH / 2, headW, headH, 30); c.fill();
+  c.save(); c.clip();
+  // 2-tone flat right/bottom shadow
+  c.fillStyle = 'rgba(0,0,0,0.12)';
+  c.fillRect(headW / 2 - 22, -headH / 2, 26, headH);
+  c.fillRect(-headW / 2, headH / 2 - 14, headW, 18);
+  // Hair cap inside top of head
+  if (hair === 'slick' || hair === 'bangs') {
+    c.fillStyle = '#2B1F1B';
+    c.fillRect(-headW / 2, -headH / 2, headW, 44);
+  } else if (hair === 'bun') {
+    c.fillStyle = '#E2E8F0';
+    c.fillRect(-headW / 2, -headH / 2, headW, 38);
+  } else if (hair === 'ponytail') {
+    c.fillStyle = '#3B2314';
+    c.fillRect(-headW / 2, -headH / 2, headW, 44);
+  } else if (hair === 'afro') {
+    c.fillStyle = '#1E1B18';
+    c.fillRect(-headW / 2, -headH / 2, headW, 42);
+  }
+  c.restore();
+  c.beginPath(); c.roundRect(-headW / 2, -headH / 2, headW, headH, 30); c.stroke();
+
+  // Side white tufts for Seu Bento
+  if (hair === 'white_sides') {
+    c.fillStyle = '#F1F5F9'; c.strokeStyle = INK; c.lineWidth = 6;
+    c.beginPath(); c.roundRect(-headW / 2 - 14, -22, 24, 52, 12); c.fill(); c.stroke();
+    c.beginPath(); c.roundRect(headW / 2 - 10, -22, 24, 52, 12); c.fill(); c.stroke();
+  }
+  // Security/Delivery Cap or Helmet
+  if (hair === 'cap' || hair === 'pilot_cap') {
+    c.fillStyle = hair === 'pilot_cap' ? '#0F172A' : '#1E293B'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.roundRect(-headW / 2 - 12, -headH / 2 - 26, headW + 24, 52, 16); c.fill(); c.stroke();
+    if (hair === 'pilot_cap') {
+      c.fillStyle = '#FACC15'; c.fillRect(-headW / 2 - 6, -headH / 2 + 12, headW + 12, 10);
+      c.beginPath(); c.arc(0, -headH / 2 - 6, 14, 0, Math.PI * 2); c.fill();
+    } else {
+      c.fillStyle = '#FACC15'; c.beginPath(); c.arc(0, -headH / 2 - 2, 11, 0, Math.PI * 2); c.fill();
+    }
+  } else if (hair === 'helmet') {
+    c.fillStyle = '#DC2626'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.roundRect(-headW / 2 - 14, -headH / 2 - 26, headW + 28, 72, 28); c.fill(); c.stroke();
+    // Action camera mounted on helmet side with blinking red REC LED!
+    c.fillStyle = '#1E293B'; c.fillRect(headW / 2 + 4, -headH / 2 + 2, 28, 24); c.strokeRect(headW / 2 + 4, -headH / 2 + 2, 28, 24);
+    if (Math.sin(t * 10) > 0) {
+      c.fillStyle = '#EF4444'; c.beginPath(); c.arc(headW / 2 + 18, -headH / 2 + 14, 6, 0, Math.PI * 2); c.fill();
+    }
+  }
+
+  // Rosy cheeks
+  c.fillStyle = 'rgba(244,114,182,0.38)';
+  c.beginPath(); c.ellipse(-42, 24, 15, 9, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(42, 24, 15, 9, 0, 0, Math.PI * 2); c.fill();
+
+  // --- FACE EXPRESSIONS ---
+  const blink = ((t + x * 0.007) % 2.5) < 0.10 && !['shock','stars','happy','angry'].includes(expr);
+  c.strokeStyle = INK; c.fillStyle = INK; c.lineCap = 'round';
+
+  if (blink) {
+    c.lineWidth = 6;
+    c.beginPath(); c.moveTo(-40, 2); c.lineTo(-14, 2); c.moveTo(14, 2); c.lineTo(40, 2); c.stroke();
+  } else if (expr === 'happy') {
+    c.lineWidth = 7;
+    c.beginPath(); c.arc(-28, 4, 14, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+    c.beginPath(); c.arc(28, 4, 14, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+  } else if (expr === 'stars') {
+    // Yellow glowing stars in eyes (Testa Zerada 00:48!)
+    drawSparkle(c, -28, 0, 22, t, '#FDE047');
+    drawSparkle(c, 28, 0, 22, t + 0.4, '#FDE047');
+  } else {
+    for (const ex of [-28, 28]) {
+      c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 5;
+      c.beginPath(); c.arc(ex, 0, 18, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = INK;
+      const pr = expr === 'shock' || expr === 'sweat' ? 6 : 10;
+      c.beginPath(); c.arc(ex, 0, pr, 0, Math.PI * 2); c.fill();
+      // Half eyelid for smug/sad
+      if (expr === 'smug') {
+        c.fillStyle = skin; c.fillRect(ex - 20, -22, 40, 18);
+        c.beginPath(); c.moveTo(ex - 18, -4); c.lineTo(ex + 18, -4); c.stroke();
+      }
+    }
+  }
+
+  // Glasses
+  if (glasses) {
+    c.strokeStyle = INK; c.lineWidth = 5;
+    c.beginPath(); c.arc(-28, 0, 23, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(28, 0, 23, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(-5, 0); c.lineTo(5, 0); c.stroke();
+  }
+
+  // Eyebrows
+  c.strokeStyle = INK; c.lineWidth = 6;
+  if (expr === 'angry') {
+    c.beginPath(); c.moveTo(-44, -28); c.lineTo(-12, -16); c.moveTo(44, -28); c.lineTo(12, -16); c.stroke();
+  } else if (expr === 'sad' || expr === 'sweat') {
+    c.beginPath(); c.moveTo(-44, -18); c.lineTo(-14, -28); c.moveTo(14, -28); c.lineTo(44, -18); c.stroke();
+  } else {
+    c.beginPath(); c.moveTo(-42, -26); c.lineTo(-14, -26); c.moveTo(14, -26); c.lineTo(42, -26); c.stroke();
+  }
+
+  // Friendly white mustache for Seu Bento
+  if (mustache) {
+    c.fillStyle = '#F8FAFC'; c.strokeStyle = INK; c.lineWidth = 4;
+    c.beginPath(); c.ellipse(-12, 26, 16, 8, -0.1, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(12, 26, 16, 8, 0.1, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+
+  // Mouth (with active lip-sync when talking!)
+  c.lineWidth = 5.5;
+  const mouthOpen = talking ? (Math.floor(t * 10) % 3) : 0;
+  if (talking && mouthOpen > 0) {
+    c.fillStyle = '#7F1D1D';
+    c.beginPath(); c.ellipse(0, 38, mouthOpen === 2 ? 18 : 13, mouthOpen === 2 ? 15 : 9, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  } else if (expr === 'happy' || expr === 'stars') {
+    c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.moveTo(-24, 30); c.lineTo(24, 30); c.arc(0, 30, 24, 0, Math.PI); c.closePath(); c.fill(); c.stroke();
+  } else if (expr === 'shock') {
+    c.fillStyle = '#7F1D1D'; c.beginPath(); c.ellipse(0, 38, 15, 19, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  } else if (expr === 'sweat') {
+    c.beginPath();
+    for (let i = -20; i <= 20; i += 5) {
+      const py = 38 + (i % 10 === 0 ? -4 : 4);
+      if (i === -20) c.moveTo(i, py); else c.lineTo(i, py);
+    }
+    c.stroke();
+  } else if (expr === 'angry' || expr === 'sad') {
+    c.beginPath(); c.arc(0, 48, 18, Math.PI * 1.18, Math.PI * 1.82); c.stroke();
+  } else {
+    c.beginPath(); c.arc(0, 30, 16, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+  }
+
+  // Sweat drop
+  if (expr === 'sweat' || expr === 'shock') {
+    const sy = -36 + ((t * 42) % 24);
+    c.fillStyle = '#60C5FF'; c.strokeStyle = INK; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(58, sy - 14); c.quadraticCurveTo(68, sy + 6, 58, sy + 14); c.quadraticCurveTo(48, sy + 6, 58, sy - 14); c.fill(); c.stroke();
+  }
+
+  // Floating Forehead/Top HUD Badge (Testa Zerada signature!)
+  if (badge) {
+    c.font = '900 32px "Segoe UI", Arial, sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    c.strokeStyle = '#14261C'; c.lineWidth = 10;
+    c.strokeText(badge, 0, -44);
+    c.fillStyle = badgeColor;
+    c.fillText(badge, 0, -44);
+  }
+
+  c.restore(); // end head
+
+  // Cardboard dismissal box
+  if (pose === 'hold_box') {
+    c.fillStyle = '#C89B6B'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.fillRect(-75, torsoY + 60, 150, 105); c.strokeRect(-75, torsoY + 60, 150, 105);
+    c.fillStyle = '#E2E8F0'; c.fillRect(-52, torsoY + 32, 32, 32); c.strokeRect(-52, torsoY + 32, 32, 32);
+  }
+
+  c.restore(); // end char
+}
+
+// --- SIGNATURE UI PANELS & AUTO-SIZED STAMPS ---
+function drawHeroTitleCard(c, line1, line2, cornerBadge, u, t) {
+  const sc = crvOvershoot(clamp(u * 2.8));
+  c.save();
+  c.translate(W / 2, 410);
+  c.scale(sc, sc);
+  c.font = '900 94px "Segoe UI", "Arial Black", sans-serif';
+  const w1 = c.measureText(line1).width;
+  const w2 = c.measureText(line2).width;
+  const boxW = Math.min(920, Math.max(660, Math.ceil(Math.max(w1, w2)) + 160));
+  const boxH = 290;
+
+  // Translucent dark panel (Testa Zerada 00:00!)
+  c.fillStyle = 'rgba(24, 28, 40, 0.80)';
+  c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 4;
+  c.beginPath(); c.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 36); c.fill(); c.stroke();
+
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  c.strokeStyle = '#11131A'; c.lineWidth = 18;
+  c.strokeText(line1, 0, -52, boxW - 70);
+  c.fillStyle = '#FFFFFF';
+  c.fillText(line1, 0, -52, boxW - 70);
+
+  c.strokeText(line2, 0, 58, boxW - 70);
+  c.fillStyle = '#4ADE80';
+  c.fillText(line2, 0, 58, boxW - 70);
+
+  if (cornerBadge) {
+    c.save(); c.translate(boxW / 2 - 42, -boxH / 2 + 16); c.rotate(0.14);
+    c.font = '900 44px "Segoe UI", Arial, sans-serif';
+    c.strokeStyle = '#11131A'; c.lineWidth = 12;
+    c.strokeText(cornerBadge, 0, 0);
+    c.fillStyle = '#4ADE80'; c.fillText(cornerBadge, 0, 0);
+    c.restore();
+  }
+  drawSparkle(c, -boxW / 2 + 36, -boxH / 2 + 32, 22, t, '#FFF');
+  drawSparkle(c, boxW / 2 - 36, boxH / 2 - 28, 18, t + 1, '#4ADE80');
+  c.restore();
+}
+
+function drawRoleTag(c, label) {
+  c.save();
+  c.font = '900 34px "Segoe UI", Arial, sans-serif';
+  const tw = Math.ceil(c.measureText(label).width) + 64;
+  c.fillStyle = '#262B3D'; c.strokeStyle = INK; c.lineWidth = 5;
+  c.beginPath(); c.roundRect(44, 72, tw, 68, 16); c.fill(); c.stroke();
+  c.fillStyle = '#FDE047'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(label, 44 + tw / 2, 107);
+  c.restore();
+}
+
+function drawStamp(c, text, u, color = '#DC2626', y = 760) {
+  const sc = lerp(2.2, 1.0, crvOvershoot(clamp(u * 3.0)));
+  c.save();
+  c.translate(W / 2, y); c.rotate(-0.10); c.scale(sc, sc);
+  c.font = '900 58px "Segoe UI", "Arial Black", sans-serif';
+  const tw = c.measureText(text).width;
+  const boxW = Math.min(900, Math.ceil(tw) + 120);
+  const boxH = 152;
+  c.fillStyle = 'rgba(255,255,255,0.92)';
+  c.strokeStyle = color; c.lineWidth = 14;
+  c.beginPath(); c.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 20); c.fill(); c.stroke();
+  c.fillStyle = color; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(text, 0, 3, boxW - 64);
+  c.restore();
+}
+
+function drawStreetSign(c, line1, line2, bg = '#1D4ED8', textCol = '#FFFFFF', y = 620) {
+  c.save(); c.translate(W / 2, y);
+  c.font = '900 52px "Segoe UI", Arial, sans-serif';
+  const w1 = c.measureText(line1).width;
+  c.font = '800 38px "Segoe UI", Arial, sans-serif';
+  const w2 = line2 ? c.measureText(line2).width : 0;
+  const bw = Math.min(880, Math.max(460, Math.ceil(Math.max(w1, w2)) + 120));
+  const bh = line2 ? 190 : 126;
+  c.fillStyle = bg; c.strokeStyle = INK; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 22); c.fill(); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 4;
+  c.beginPath(); c.roundRect(-bw / 2 + 12, -bh / 2 + 12, bw - 24, bh - 24, 14); c.stroke();
+  c.fillStyle = textCol; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '900 52px "Segoe UI", Arial, sans-serif';
+  c.fillText(line1, 0, line2 ? -28 : 2, bw - 68);
+  if (line2) {
+    c.font = '800 38px "Segoe UI", Arial, sans-serif';
+    c.fillStyle = '#FDE047';
+    c.fillText(line2, 0, 36, bw - 68);
+  }
+  c.restore();
+}
+
+function drawSpeechBubble(c, x, y, txt) {
+  c.save(); c.translate(x, y);
+  c.font = '900 34px "Segoe UI", Arial, sans-serif';
+  const bw = Math.ceil(c.measureText(txt).width) + 56;
+  c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(-bw / 2, -36, bw, 72, 20); c.fill(); c.stroke();
+  c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(txt, 0, 2);
+  c.restore();
+}
+
+function drawDigitalClock(c, timeStr, u) {
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 760); c.scale(sc, sc);
+  c.fillStyle = '#1E2433'; c.strokeStyle = INK; c.lineWidth = 12;
+  c.beginPath(); c.roundRect(-240, -105, 480, 210, 28); c.fill(); c.stroke();
+  c.fillStyle = '#0F172A'; c.fillRect(-205, -72, 410, 144);
+  c.fillStyle = '#4ADE80'; c.font = '900 112px "Consolas", monospace';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(timeStr, 0, 6);
+  c.restore();
+}
+
+function drawCoffeeCart(c, x, y, scale, t) {
+  c.save(); c.translate(x, y); c.scale(scale, scale);
+  // Awning
+  c.fillStyle = '#92400E'; c.strokeStyle = INK; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(-165, -240, 330, 68, 16); c.fill(); c.stroke();
+  c.fillStyle = '#FEF3C7'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('CAFÉ DO BENTO', 0, -206, 290);
+  // Poles
+  c.fillStyle = '#64748B';
+  c.fillRect(-142, -172, 16, 140); c.strokeRect(-142, -172, 16, 140);
+  c.fillRect(126, -172, 16, 140); c.strokeRect(126, -172, 16, 140);
+  // Cart Body
+  c.fillStyle = '#B45309'; c.beginPath(); c.roundRect(-155, -36, 310, 148, 18); c.fill(); c.stroke();
+  // PIX R$ 2 Card
+  c.fillStyle = '#FFFFFF'; c.beginPath(); c.roundRect(-84, -8, 168, 90, 12); c.fill(); c.stroke();
+  c.fillStyle = '#16A34A'; c.font = '900 36px Arial'; c.fillText('PIX R$ 2', 0, 38, 144);
+  // Thermos & steaming cup on counter
+  c.fillStyle = '#DC2626'; c.fillRect(-115, -118, 46, 82); c.strokeRect(-115, -118, 46, 82);
+  c.fillStyle = '#FFF'; c.fillRect(46, -78, 40, 42); c.strokeRect(46, -78, 40, 42);
+  // Steam lines
+  c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 5;
+  for (let s = 0; s < 2; s++) {
+    c.beginPath(); c.moveTo(58 + s * 16, -86);
+    c.quadraticCurveTo(50 + s * 16 + Math.sin(t * 6) * 8, -108, 62 + s * 16, -130); c.stroke();
+  }
+  // Wheels
+  for (const wx of [-95, 95]) {
+    c.fillStyle = '#1E293B'; c.strokeStyle = INK; c.lineWidth = 7;
+    c.beginPath(); c.arc(wx, 128, 34, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+  c.restore();
+}
+
+function drawCar2D(c, x, y, scale, style = 'sports', angle = 0) {
+  c.save(); c.translate(x, y); c.rotate(angle); c.scale(scale, scale);
+  c.strokeStyle = INK; c.lineWidth = 7;
+  if (style === 'fusca') {
+    // Classic Cute Blue 1978 VW Beetle!
+    c.fillStyle = '#38BDF8';
+    c.beginPath(); c.arc(0, -18, 92, Math.PI, 0); c.lineTo(136, -10); c.quadraticCurveTo(154, 18, 144, 48);
+    c.lineTo(-144, 48); c.quadraticCurveTo(-154, 18, -136, -10); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#BAE6FD';
+    c.beginPath(); c.arc(-20, -24, 52, Math.PI, -Math.PI * 0.5); c.lineTo(-20, -24); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.arc(10, -24, 52, -Math.PI * 0.5, 0); c.lineTo(10, -24); c.closePath(); c.fill(); c.stroke();
+    // Black collector plate!
+    c.fillStyle = '#111827'; c.fillRect(-38, 12, 76, 26); c.strokeRect(-38, 12, 76, 26);
+    c.fillStyle = '#E2E8F0'; c.font = '900 16px Arial'; c.textAlign = 'center'; c.fillText('1978', 0, 26);
+  } else if (style === 'sports') {
+    // Flashy Red Sports Car (R$ 500 MIL)
+    c.fillStyle = '#EF4444';
+    c.beginPath(); c.moveTo(-175, 42); c.lineTo(-165, -8); c.lineTo(-75, -62); c.lineTo(58, -62);
+    c.lineTo(168, -6); c.lineTo(175, 42); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#1E293B';
+    c.beginPath(); c.moveTo(-64, -50); c.lineTo(48, -50); c.lineTo(95, -10); c.lineTo(-105, -10); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#FEF08A'; c.fillRect(142, 4, 26, 18);
+  } else if (style === 'electric') {
+    // Sleek Modern Electric Sedan
+    c.fillStyle = '#E2E8F0';
+    c.beginPath(); c.roundRect(-165, -24, 330, 72, 22); c.fill(); c.stroke();
+    c.fillStyle = '#334155';
+    c.beginPath(); c.moveTo(-95, -24); c.lineTo(-55, -72); c.lineTo(65, -72); c.lineTo(108, -24); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#38BDF8'; c.fillRect(136, -6, 24, 14);
+  } else if (style === 'moto') {
+    // Delivery Motorcycle + Red Bag!
+    c.fillStyle = '#DC2626'; c.fillRect(-115, -88, 76, 74); c.strokeRect(-115, -88, 76, 74);
+    c.fillStyle = '#FACC15'; c.font = '900 22px Arial'; c.textAlign = 'center'; c.fillText('APP', -77, -48);
+    c.fillStyle = '#334155'; c.beginPath(); c.roundRect(-65, -18, 165, 52, 16); c.fill(); c.stroke();
+    c.fillStyle = '#FEF08A'; c.beginPath(); c.arc(105, -8, 16, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+  // Wheels
+  const wheelOff = style === 'moto' ? [-75, 82] : [-95, 95];
+  for (const wx of wheelOff) {
+    c.fillStyle = '#1E293B'; c.beginPath(); c.arc(wx, 48, 36, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#CBD5E1'; c.beginPath(); c.arc(wx, 48, 16, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+
+function drawContractTear(c, title, u, tear = false) {
+  c.save(); c.translate(W / 2, 760);
+  const split = tear ? crvWhipOut(clamp((u - 0.25) * 1.6)) * 130 : 0;
+  const drawHalf = (side) => {
+    c.save();
+    c.translate(side * split, split * 0.55);
+    c.rotate(side * split * 0.0028);
+    c.beginPath();
+    if (side < 0) c.rect(-230, -260, 230, 520);
+    else c.rect(0, -260, 230, 520);
+    c.clip();
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 9;
+    c.beginPath(); c.roundRect(-210, -240, 420, 480, 20); c.fill(); c.stroke();
+    c.fillStyle = '#DC2626'; c.font = '900 42px Arial'; c.textAlign = 'center';
+    c.fillText(title, 0, -155, 360);
+    c.fillStyle = '#94A3B8';
+    for (let l = 0; l < 6; l++) c.fillRect(-155, -80 + l * 46, 310 - (l % 2) * 60, 16);
+    c.restore();
+  };
+  drawHalf(-1); drawHalf(1);
+  c.restore();
+}
+
+function drawPhoneCard(c, header, bigText, accent = '#EF4444', subText = '', u = 0.5) {
+  const sc = crvOvershoot(clamp(u * 2.5));
+  c.save(); c.translate(W / 2, 780); c.scale(sc, sc);
+  // Phone frame
+  c.fillStyle = '#1E2433'; c.strokeStyle = INK; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-235, -360, 470, 720, 44); c.fill(); c.stroke();
+  c.fillStyle = '#F8FAFC';
+  c.beginPath(); c.roundRect(-205, -310, 410, 620, 26); c.fill();
+  // Header bar
+  c.fillStyle = accent;
+  c.beginPath(); c.roundRect(-205, -310, 410, 110, [26, 26, 0, 0]); c.fill();
+  c.fillStyle = '#FFFFFF'; c.font = '900 36px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(header, 0, -255, 360);
+  // Big display text
+  c.fillStyle = INK; c.font = '900 72px Arial';
+  c.fillText(bigText, 0, -20, 360);
+  if (subText) {
+    c.fillStyle = accent; c.font = '900 44px Arial';
+    c.fillText(subText, 0, 100, 360);
+  }
+  c.restore();
+}
+
+function drawGoldPlaque(c, title, line1, line2, u, t) {
+  c.save(); c.translate(W / 2, 760);
+  const bw = 760, bh = 360;
+  const g = c.createLinearGradient(-bw / 2, -bh / 2, bw / 2, bh / 2);
+  g.addColorStop(0, '#F5D076'); g.addColorStop(0.5, '#D4A03E'); g.addColorStop(1, '#B88428');
+  c.fillStyle = g; c.strokeStyle = INK; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 24); c.fill(); c.stroke();
+  // Specular shine sweep (Testa Zerada 01:11.5!)
+  c.save(); c.clip();
+  const sx = lerp(-bw, bw, clamp(u * 1.4));
+  c.fillStyle = 'rgba(255,255,255,0.45)';
+  c.beginPath(); c.moveTo(sx - 70, -bh); c.lineTo(sx + 40, -bh); c.lineTo(sx - 40, bh); c.lineTo(sx - 150, bh); c.closePath(); c.fill();
+  c.restore();
+  // Corner rivets
+  for (const [rx, ry] of [[-bw/2+32,-bh/2+32],[bw/2-32,-bh/2+32],[-bw/2+32,bh/2-32],[bw/2-32,bh/2-32]]) {
+    c.fillStyle = '#78350F'; c.beginPath(); c.arc(rx, ry, 11, 0, Math.PI * 2); c.fill();
+  }
+  c.fillStyle = '#2A1D08'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '900 54px Georgia, serif'; c.fillText(title, 0, -72, bw - 90);
+  c.font = '800 38px Arial'; c.fillText(line1, 0, 18, bw - 90);
+  if (line2) { c.font = '900 44px Arial'; c.fillText(line2, 0, 96, bw - 90); }
+  drawSparkle(c, -bw/2 + 20, -bh/2 - 10, 24, t, '#FFF');
+  drawSparkle(c, bw/2 - 15, bh/2 + 10, 22, t + 1, '#FDE047');
+  c.restore();
+}
+
+// --- EXACT MILLISECOND WORD-BOUNDARY KARAOKE CAPTIONS (SUB-BLOCKY) ---
+function pickWordHighlightColor(word, isQuote) {
+  if (/R\$|Pix|milh|mil|reais|centavo|gorjeta|leilão|escritura|multa|250|350|140|1\.200|800|180|50|500|42|20|15|12|35|400|9\.000|6\.000|3\.500|2\.400|2\.500|quilos|metro|4|2|0/i.test(word)) return '#4ADE80'; // Money/numbers green
+  if (/Bento|Marcos|Lúcia|Bruno|Gabriel|Ricardo|Lucas|Fábio|Osvaldo|Tiago|Clara|Cláudio|Pedro|Henrique|Marta|Neuza|Sérgio|Kauan|Antônio|Matheus|Rafael|Eduardo|Valdir|Rodrigo|Beatriz|Renato|Arnaldo|Peixoto|Igor|Daniel|Gustavo|Paulista|Recife|Goiânia|Salvador|Paralela|Marista|Faria|Lima|Curitiba|Belo|Horizonte|Campinas|Florianópolis|Porto|Alegre|Brasília|Lago|Sul|Galeão|Janeiro|Vitória|Praia|Canto|Fortaleza|Futuro|Bistrô|Ouro|Private|Prime|CREA|Diamante|Executiva|Comandante|14A|1A/i.test(word)) return '#FBBF24'; // Names/places gold
+  if (/expuls|demit|demissão|proibid|interdit|guinch|barata|rasg|estrela|bloque|2012|fiado|congel|branco|atrasad|golpe|fundid|cancel|encerr|chinelo|fusível|marmita|roub|aluguel|aluga|poeira|bota|suja|retrovisor|fita|algemad|preso|extorsão|invadiu|mato|demolir|travou|escoltad|desrespeit|desembarque|humilh|hidroginástica|incêndio|apagou|calote|piscina|pendente|tremendo|chorando/i.test(word)) return '#F472B6'; // Dramatic pink
+  if (isQuote) return '#FDE047';
+  return '#4ADE80'; // Default @doutornox active-word mint highlight!
+}
+
+function drawSubBlocky(c, project, t) {
+  const groups = project.captionGroups || [];
+  const g = groups.find(gr => t >= gr.s && t <= gr.e);
+  if (!g || !g.words || g.words.length === 0) return;
+
+  const isChibiSub = (project.subStyle === 'chibi' || project.charStyle === 'chibi_round');
+  const entryU = clamp((t - g.s) / 0.12);
+  const pop = lerp(isChibiSub ? 0.94 : 0.90, 1.0, crvOvershoot(entryU));
+
+  c.save();
+  c.translate(W / 2, H * (isChibiSub ? 0.75 : 0.72));
+  c.scale(pop, pop);
+  c.font = isChibiSub ? '900 68px "Segoe UI", "Arial Rounded MT Bold", sans-serif' : '900 72px "Segoe UI", "Arial Black", sans-serif';
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  c.miterLimit = 2;
+
+  // Measure full line to center precisely AND auto-scale if wider than W - 120!
+  const spaceW = c.measureText(' ').width;
+  const wordWidths = g.words.map(w => c.measureText(w.display).width);
+  const totalW = wordWidths.reduce((a, b) => a + b, 0) + spaceW * (g.words.length - 1);
+  const maxW = W - 110;
+  if (totalW > maxW) {
+    const shrink = maxW / totalW;
+    c.scale(shrink, shrink);
+  }
+
+  let curX = -totalW / 2;
+  c.textAlign = 'left';
+
+  for (let i = 0; i < g.words.length; i++) {
+    const w = g.words[i];
+    const isActive = (t >= w.s && t <= w.e + 0.04) || (i === g.words.length - 1 && t > w.e);
+    const fillCol = isActive
+      ? (isChibiSub ? '#FDE047' : pickWordHighlightColor(w.display, g.isQuote))
+      : '#FFFFFF';
+
+    c.shadowColor = 'rgba(0,0,0,0.68)';
+    c.shadowBlur = 14;
+    c.shadowOffsetY = 6;
+    c.strokeStyle = isChibiSub ? '#1E2030' : '#18181F';
+    c.lineWidth = isChibiSub ? 16 : 18;
+    c.strokeText(w.display, curX, 0);
+
+    c.shadowBlur = 0; c.shadowOffsetY = 0;
+    c.fillStyle = fillCol;
+    c.fillText(w.display, curX, 0);
+
+    curX += wordWidths[i] + spaceW;
+  }
+  c.restore();
+}
+
+// --- SCENE COMPOSER (DRIVEN BY DECLARATIVE VISUAL SPEC PER SCENE!) ---
+function renderSceneSpec(c, spec, u, t) {
+  const activeStyle = spec.charStyle || (PROJECT && PROJECT.charStyle) || 'blocky';
+  c.save();
+  // Camera movement
+  let dynamicBlur = spec.bgBlur || 0;
+  if (spec.cam === 'zoomIn') {
+    const sc = 1 + 0.14 * crvSCurve(u);
+    c.translate(W / 2, H / 2); c.scale(sc, sc); c.translate(-W / 2, -H / 2);
+  } else if (spec.cam === 'zoomOut') {
+    const sc = 1 + 0.16 * (1 - crvWhipOut(u));
+    c.translate(W / 2, H / 2); c.scale(sc, sc); c.translate(-W / 2, -H / 2);
+  } else if (spec.cam === 'openingZoomOut') {
+    // Chibi signature opening: close-up with blurred DOF -> smooth S-curve zoom out clearing focus!
+    const p = crvSCurve(clamp((u - 0.15) / 0.75));
+    const sc = lerp(1.55, 1.0, p);
+    dynamicBlur = lerp(spec.bgBlur ?? 9, 0, p);
+    c.translate(W / 2, H * 0.62); c.scale(sc, sc); c.translate(-W / 2, -H * 0.62);
+  } else if (spec.cam === 'shake') {
+    c.translate(crvShake(u, 18), crvShake(u + 0.12, 12));
+  }
+
+  // 1. Background (with optional DOF blur!)
+  c.save();
+  if (dynamicBlur > 0.2) c.filter = `blur(${dynamicBlur.toFixed(1)}px)`;
+  const bg = spec.bg || 'street';
+  if (bg === 'street') drawCityStreet(c, t, spec.bgOpts || {});
+  else if (bg === 'towerPan') drawCityStreet(c, t, { ...(spec.bgOpts || {}), panY: lerp(280, -240, crvSCurve(u)) });
+  else if (bg === 'boardroom') drawBoardroom(c, t);
+  else if (bg === 'garage') drawGarage(c, t);
+  else if (bg === 'lobby') drawLobby(c, t, spec.elevOpen ? crvWhipOut(u) : 0);
+  else if (bg === 'kitchen') drawKitchenGross(c, t);
+  else if (bg === 'home_office') drawHomeOffice(c, t, !!spec.routerAlert);
+  else if (bg === 'living_room_tv') drawLivingRoomTV(c, t, spec.showQr !== false);
+  else if (bg === 'bank_vip') drawBankVIP(c, t, !!spec.phoneRinging, !!spec.heroTitle);
+  else if (bg === 'workshop') drawWorkshop(c, t, !!spec.heroTitle);
+  else if (bg === 'breakroom') drawBreakroom(c, t, !!spec.heroTitle);
+  else if (bg === 'tailor') drawTailorShop(c, t, !!spec.empty, !!spec.heroTitle);
+  else if (bg === 'barber_vip') drawBarbershop(c, t, true, !!spec.heroTitle);
+  else if (bg === 'barber_simple') drawBarbershop(c, t, false, !!spec.heroTitle);
+  else if (bg === 'avenue') drawAvenue(c, t, !!spec.siren);
+  else if (bg === 'mansion_lot') drawMansionLot(c, t, { ...(spec.bgOpts || {}), hideSign: !!spec.heroTitle });
+  else if (bg === 'airplane_cabin') drawAirplaneCabin(c, t, { ...(spec.bgOpts || {}), hideSign: !!spec.heroTitle });
+  else if (bg === 'gym') drawGym(c, t, { ...(spec.bgOpts || {}), hideSign: !!spec.heroTitle });
+  else if (bg === 'beach_wedding') drawBeachWedding(c, t, { ...(spec.bgOpts || {}), hideSign: !!spec.heroTitle });
+  else if (bg === 'chibi_street') drawChibiStreet(c, t);
+  else if (bg === 'chibi_bakery') drawChibiBakery(c, t);
+  else if (bg === 'chibi_classroom') drawChibiClassroom(c, t);
+  else if (bg === 'chibi_kitchen') drawChibiKitchenWarm(c, t, spec.bgOpts || {});
+  else if (bg === 'chibi_crash_site') drawChibiCrashSite(c, t);
+  else if (bg === 'chibi_minimarket') drawChibiMinimarket(c, t);
+  else if (bg === 'flashback') drawFlashbackBg(c, t);
+  else if (bg.startsWith('sunburst:')) {
+    const [, theme, flt] = bg.split(':');
+    drawSunburst(c, t, theme || 'green', flt || null);
+  }
+  c.restore();
+
+  // 2. Midground Props (behind characters)
+  if (spec.cart) drawCoffeeCart(c, spec.cart.x ?? 540, spec.cart.y ?? 1380, spec.cart.scale ?? 1.15, t);
+  if (spec.cars) {
+    for (const car of spec.cars) {
+      const cx = car.fromX !== undefined ? lerp(car.fromX, car.toX, crvWhipOut(u)) : car.x;
+      drawCar2D(c, cx, car.y ?? 1440, car.scale ?? 1.2, car.style, car.angle ?? 0);
+    }
+  }
+
+  // 3. Characters (Selectable: 'blocky' vs 'chibi_round'!)
+  if (spec.chars) {
+    for (const ch of spec.chars) {
+      const cx = ch.fromX !== undefined ? lerp(ch.fromX, ch.toX, crvSCurve(u)) : (ch.x ?? W / 2);
+      const cy = ch.fromY !== undefined ? lerp(ch.fromY, ch.toY, crvSCurve(u)) : (ch.y ?? 1420);
+      const st = ch.style || activeStyle;
+      if (st === 'chibi_round') drawChibiChar(c, { ...ch, x: cx, y: cy, t, sceneU: u });
+      else drawBlockyChar(c, { ...ch, x: cx, y: cy, t });
+    }
+  }
+
+  // 4. Foreground Props, Panels, Cards & Stamps
+  if (spec.bigWord) {
+    const sc = crvOvershoot(clamp(u * 2.6));
+    c.save(); c.translate(W / 2, spec.bigWordY || 740); c.rotate(-0.04); c.scale(sc, sc);
+    c.font = '900 132px "Segoe UI", "Arial Black", sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    c.strokeStyle = '#2C3144'; c.lineWidth = 24;
+    c.strokeText(spec.bigWord, 0, 0, W - 100);
+    c.fillStyle = '#FACC15';
+    c.fillText(spec.bigWord, 0, 0, W - 100);
+    c.restore();
+  }
+  if (spec.heroTitle) drawHeroTitleCard(c, spec.heroTitle[0], spec.heroTitle[1], spec.heroTitle[2], u, t);
+  if (spec.roleTag) drawRoleTag(c, spec.roleTag);
+  if (spec.streetSign) drawStreetSign(c, spec.streetSign[0], spec.streetSign[1], spec.streetSign[2], spec.streetSign[3], spec.streetSign[4]);
+  if (spec.clock) drawDigitalClock(c, spec.clock, u);
+  if (spec.contract) drawContractTear(c, spec.contract.title, u, !!spec.contract.tear);
+  if (spec.phone) drawPhoneCard(c, spec.phone.header, spec.phone.big, spec.phone.accent, spec.phone.sub, u);
+  if (spec.plaque) drawGoldPlaque(c, spec.plaque[0], spec.plaque[1], spec.plaque[2], u, t);
+  if (spec.fuseProp) drawFuseProp(c, u, t);
+  if (spec.lunchboxProp) drawLunchboxProp(c, u, t, spec.lunchboxProp.label || 'PEDRO', spec.lunchboxProp.price || 'R$ 15');
+  if (spec.checkProp) drawCheckProp(c, u, t, spec.checkProp.amount || 'R$ 250.000', spec.checkProp.recipient || 'BARBEARIA MATHEUS');
+  if (spec.camMirrorProp) drawCamMirrorProp(c, u, t);
+  if (spec.blueprintProp) drawBlueprintProp(c, u, t, spec.blueprintProp.label, spec.blueprintProp.sub);
+  if (spec.boardingPassProp) drawBoardingPassProp(c, u, t, spec.boardingPassProp.seat, spec.boardingPassProp.cls, spec.boardingPassProp.name);
+  if (spec.captainBadgeProp) drawCaptainBadgeProp(c, u, t);
+  if (spec.barbellProp) drawBarbellProp(c, u, t, spec.barbellProp.weight, spec.barbellProp.sub);
+  if (spec.watermarkPhotoProp) drawWatermarkPhotoProp(c, u, t, spec.watermarkPhotoProp.mode);
+  if (spec.boletoProp) drawBoletoProp(c, u, t, spec.boletoProp.mode);
+  if (spec.shipProgressProp) drawShipProgressProp(c, u, t, spec.shipProgressProp.parts, spec.shipProgressProp.total, spec.shipProgressProp.item);
+  if (spec.choiceCards) drawChoiceCards(c, spec.choiceCards, u, t);
+  if (spec.epTag) drawEpTag(c, spec.epTag);
+  if (spec.stamp) drawStamp(c, spec.stamp.text, u, spec.stamp.color || '#DC2626', spec.stamp.y || 760);
+  if (spec.bubble) drawSpeechBubble(c, spec.bubble.x, spec.bubble.y, spec.bubble.text);
+  if (spec.hearts) {
+    for (let i = 0; i < 4; i++) drawHeart(c, 280 + i * 170, 920 - ((u * 220 + i * 60) % 240), 0.75);
+  }
+  if (spec.confetti) {
+    const cols = ['#4ADE80', '#FACC15', '#F472B6', '#38BDF8', '#FFFFFF'];
+    for (let i = 0; i < 48; i++) {
+      const cx = (hash(i * 3) * W + Math.sin(t * 4 + i) * 40 + W) % W;
+      const cy = ((hash(i * 9) * H + t * (280 + hash(i) * 200)) % H);
+      c.save(); c.translate(cx, cy); c.rotate(t * 5 + i);
+      c.fillStyle = cols[i % cols.length]; c.fillRect(-12, -6, 24, 12); c.restore();
+    }
+  }
+  if (spec.rainOverlay) drawRain(c, t);
+
+  // Storybook soft vignette when chibi_round style is active!
+  if (activeStyle === 'chibi_round' || spec.vignette) {
+    const vg = c.createRadialGradient(W / 2, H * 0.48, 320, W / 2, H * 0.48, 1280);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(22,18,34,0.28)');
+    c.fillStyle = vg; c.fillRect(0, 0, W, H);
+  }
+  // Whiteout transition flash (vid2 cloud/wall reveal!)
+  if (spec.whiteout && u > 0.72) {
+    const a = clamp((u - 0.72) / 0.28);
+    c.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+    c.fillRect(0, 0, W, H);
+  }
+
+  c.restore();
+}
+
+window.__SET_PROJECT__ = (proj) => { PROJECT = proj; };
+window.__RENDER_AT__ = (t) => {
+  if (!PROJECT) return;
+  const scenes = PROJECT.scenes;
+  let idx = scenes.findIndex(sc => t >= sc.s && t < sc.e);
+  if (idx < 0) idx = t <= 0 ? 0 : scenes.length - 1;
+  const sc = scenes[idx];
+  const u = clamp((t - sc.s) / Math.max(0.001, sc.e - sc.s));
+
+  ctx.clearRect(0, 0, W, H);
+  renderSceneSpec(ctx, sc.visual, u, t);
+  drawSubBlocky(ctx, PROJECT, t);
+};
+</script>
+</body>
+</html>

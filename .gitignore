@@ -1,0 +1,18 @@
+# Mídias pesadas e builds temporários (gerados localmente)
+node_modules/
+output/*.mp4
+output/check_*.jpg
+render/audio_build/
+render/audio_build_v2/
+render/audio_build_v3_brian/
+render/blocky_builds*/
+render/voice_tests/
+render/voice_match/
+analysis/extracted/*/frames_2fps/
+analysis/extracted/*/sheet_*.jpg
+analysis/extracted/micro/
+*.wav
+*.mp3
+*.log
+.DS_Store
+Thumbs.db
