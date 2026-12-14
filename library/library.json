@@ -191,14 +191,40 @@
     "subtitle_style": { "id": "SUB-CHIBI", "inactive_hex": "#FFFFFF", "active_word_hex": "#FDE047", "stroke_hex": "#1E2030", "position_y_pct": 75 },
     "narration_style": "first_person_surreal_urban_fable_nesta_cidade_155_to_175_wpm_dramatic_pause_before_twist"
   },
+  "voxel_anime_3d_style_rpg": {
+    "id": "voxel_rpg",
+    "module": "09_estilo_3d_voxel_anime_rpg.md",
+    "engine": "render/voxel_rpg_engine.html",
+    "references": [
+      { "file": "ssstik.io_1797200247164.mp4", "title": "Deusa Sem Seguidores — Parte 1", "duration_sec": 68.93, "resolution": "576x1024", "audio_mean_db": -19.5, "audio_peak_db": -2.7 },
+      { "file": "ssstik.io_1797200273345.mp4", "title": "Habilidade Mimesis SS — Parte 2", "duration_sec": 90.70, "resolution": "1080x1920", "audio_mean_db": -16.3, "audio_peak_db": 0.0 }
+    ],
+    "renderer": "Three.js WebGL2 (NearestFilter pixel-art 3D voxels + PCFSoftShadowMap)",
+    "character_shape": "minecraft_proportions_8x8x8_head_with_3d_hair_layer_and_64x64_anime_pixel_eyes",
+    "expressions": ["neutral", "sad", "shock", "angry", "smug", "happy", "closed", "power_glow"],
+    "signature_vfx": ["magic_blessing_pillars", "floating_3d_status_panel", "extreme_glowing_eye_closeup", "fps_tactical_reticle", "voxel_shatter_explosion"],
+    "subtitle_style": { "id": "SUB-VOXEL", "fill_hex": "#FFFFFF", "stroke_hex": "#000000", "stroke_px_1080p": 16, "position_y_pct": 69, "words_per_chunk": [1, 3] },
+    "narration_style": "first_person_isekai_rpg_emotional_piano_to_epic_rank_reveal_cliffhanger"
+  },
   "permanent_production_rules": {
     "repo_scope": "series_only",
     "max_duration_sec": 59.8,
     "interactive_ab_ending_recommended": true,
+    "auto_end_cta_animation_required": true,
+    "auto_end_cta_spec": {
+      "type": "separate_narrated_outro_video_appended_after_episode",
+      "standalone_mp4": "output/outro_curte_comenta_segue.mp4",
+      "builder": "render/build_outro_cta.cjs",
+      "duration_sec": 6.32,
+      "narration_ptbr": "Curtiu a história? Já deixa o like, comenta sua escolha e segue o perfil pro próximo episódio!",
+      "actions": ["CURTE O VÍDEO -> CURTIDO!", "COMENTA A OU B -> COMENTA AÍ!", "SEGUIR O PERFIL -> SEGUINDO ✓"],
+      "engine_fn": "drawFullOutroCta",
+      "auto_concat_after_episode": true
+    },
     "auto_generate_covers_on_render": true,
     "auto_covers_module": "render/auto_covers.cjs",
     "cover_outputs": {
-      "instagram_reels": { "dir": "output/instagram", "resolution": [1080, 1440], "aspect": "3:4", "pattern": "capa_instagram_<slug>.png" },
+      "instagram_reels": { "dir": "output/instagram", "resolution": [1080, 1920], "aspect": "9:16_with_3_4_center_grid_safe_zone", "pattern": "capa_instagram_<slug>.png" },
       "youtube_shorts": { "dir": "output/youtube", "resolution": [1080, 1920], "aspect": "9:16", "pattern": "capa_youtube_<slug>.png" },
       "tiktok": { "dir": "output/tiktok", "resolution": [1080, 1440], "aspect": "3:4", "pattern": "capa_tiktok_<slug>.png" }
     },

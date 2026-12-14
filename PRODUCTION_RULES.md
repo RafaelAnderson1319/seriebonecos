@@ -14,7 +14,7 @@ Estas regras se aplicam **automaticamente a toda série e todo episódio gerado 
 
 4. **Geração Automática de Thumbnails Pós-Render (Obrigatório!):**
    - Assim que **qualquer episódio** terminar de ser gerado, o pipeline deve gerar **automaticamente** suas capas oficiais via [`render/auto_covers.cjs`](render/auto_covers.cjs):
-     - **Instagram Reels (`3:4` — `1080×1440`):** `output/instagram/capa_instagram_<slug>.png`
+     - **Instagram Reels (`9:16` — `1080×1920`, com todo texto e personagens na zona segura central `3:4` `y=240..1680` para não cortar nem no upload do Reels nem no grid do perfil!):** `output/instagram/capa_instagram_<slug>.png`
      - **TikTok (`3:4` — `1080×1440`):** `output/tiktok/capa_tiktok_<slug>.png`
      - **YouTube Shorts (`9:16` — `1080×1920`):** `output/youtube/capa_youtube_<slug>.png`
 
@@ -36,4 +36,12 @@ Estas regras se aplicam **automaticamente a toda série e todo episódio gerado 
 7. **Estilos Disponíveis na Biblioteca (`library/`):**
    - `'chibi_round'` — 2D Chibi-Redondo (*"Olho Azul"* / *"Nesta Cidade..."*) — `library/08_estilo_2d_chibi_olho_azul.md`
    - `'blocky'` — 2D Blocky Vetorial (*"Testa Zerada"* / `@doutornox`) — `library/07_estilo_2d_blocky_testa_zerada.md`
+   - `'voxel_rpg'` — 3D Voxel-Anime RPG / FPS (`render/voxel_rpg_engine.html`, Three.js WebGL2) — `library/09_estilo_3d_voxel_anime_rpg.md`
    - `'stickman'` — Stickman-Cápsula 2.5D/3D (`render/stage_maratona.html`) — `library/02_characters_lineart_and_expressions.md`
+
+8. **Vinheta Separada e Narrada de Encerramento (`Curte • Comenta • Segue` — Obrigatório em Todo Vídeo!):**
+   - Gerada como **vídeo separado e reutilizável** via [`render/build_outro_cta.cjs`](render/build_outro_cta.cjs) (`output/outro_curte_comenta_segue.mp4`, `~6.3s`, `1080×1920 @ 30fps`, `drawFullOutroCta`) com **locução PT-BR narrada** sincronizada ao milissegundo com a mãozinha clicando em tela cheia:
+     1. **❤️ `CURTE O VÍDEO` → `CURTIDO!`** (explosão de corações + `pop` SFX na palavra *"like"*)
+     2. **💬 `COMENTA A OU B` → `COMENTA AÍ!`** (balão `A/B` + brilhos + `pop` SFX na palavra *"comenta"*)
+     3. **➕ `SEGUIR O PERFIL` → `SEGUINDO ✓`** (transformação verde + confete em tela cheia + `tada` SFX na palavra *"segue"*)
+   - Todo script `build_<serie>_s01.cjs` importa `ensureNarratedOutro` / `appendNarratedOutro` e **anexa automaticamente** esse vídeo narrado logo após o episódio principal (mantendo a soma `episódio + outro <= 59.8s`; use `--no-outro` apenas se quiser exportar o episódio bruto separado).

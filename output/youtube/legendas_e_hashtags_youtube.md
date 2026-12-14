@@ -8,3 +8,38 @@ Pasta das capas (`1080×1920`, `9:16`): `output/youtube/`
 - **Título:** Um ET virou CLT e achou que o BOLETO era bomba! 🛸😂 (Zeca na CLT • Ep. 01)
 - **Legenda breve:** A nave quebrou no Brasil, então Zeca botou um boné e virou CLT... até tentar desarmar um boleto num balde de água! **VOCÊ ESCOLHE O EP. 02:** comenta **A** (Fita Isolante) ou **B** (Grupo da Família)! 👇
 - **Hashtags:** `#shorts #animacao #serieanimada #clt #boleto #humor #comedia #et #serie #brasil #viral`
+
+---
+
+## Zeca, o ET na CLT • Temp. 1, Ep. 02 (Opção A) — A Fita Isolante (`capa_youtube_17_zeca_ep02a_fita_isolante.png`)
+- **Título:** Mecânico consertou NAVE ALIENÍGENA com FITA ISOLANTE! 🔧🛸 (Zeca na CLT • Ep. 02)
+- **Legenda breve:** O laser galáctico do Zeca falhou, mas o Seu Tonho resolveu o reator de plasma em 10 segundos com fita preta, arame e um tapinha! Peças: `2/10`. **VOCÊ ESCOLHE O EP. 03:** comenta **A** (Vale-Transporte) ou **B** (Grupo da Família)! 👇
+- **Hashtags:** `#shorts #animacao #serieanimada #gambiarra #fitaisolante #clt #humor #comedia #et #brasil #viral`
+
+---
+
+## Zeca, o ET na CLT • Temp. 1, Ep. 02 (Opção B) — O Grupo da Família (`capa_youtube_18_zeca_ep02b_grupo_familia.png`)
+- **Título:** Um ET entrou no GRUPO DA FAMÍLIA e achou que era GUERRA! 📱🌻 (Zeca na CLT • Ep. 02)
+- **Legenda breve:** Dona Cida colocou Zeca no zap da família! Às 05:40 da manhã, ele achou que 40 fotos de girassol e um áudio de 6 minutos eram um ataque e mandou o mapa da galáxia no grupo! Peças: `2/10`. **VOCÊ ESCOLHE O EP. 03:** comenta **A** (Fita Isolante) ou **B** (Vale-Transporte)! 👇
+- **Hashtags:** `#shorts #animacao #serieanimada #grupodafamilia #bomdia #clt #humor #comedia #et #brasil #viral`
+
+---
+
+## Mentira na Testa • Temp. 1, Ep. 01 — O Chefe Ladrão (`capa_youtube_19_mentira_ep01_chefe_ladrao.png`)
+- **Título:** Ele vê MENTIRAS na testa e desmascarou o CHEFE ao vivo! ⚡🚨 (Mentira na Testa • Ep. 01)
+- **Legenda breve:** Depois de um choque na cafeteira da firma, Lucas começa a ver um alerta vermelho na testa de quem mente — e derruba o gerente que roubou seu projeto com uma única pergunta! **VOCÊ ESCOLHE O EP. 02:** comenta **A** (Chefe do RH) ou **B** (Segredo do Diretor)! 👇
+- **Hashtags:** `#shorts #animacao #serieanimada #plottwist #karma #trabalho #estagiario #chefe #clt #brasil #viral`
+
+---
+
+## Atirador no RPG • Temp. 1, Ep. 01 — A Classe Proibida (`capa_youtube_20_atirador_ep01_classe_proibida.png`)
+- **Título:** Ele despertou um RIFLE RANK SSS no mundo de RPG! 🎯🔥 (Atirador no RPG • Ep. 01)
+- **Legenda breve:** Riram do status "Nível E" dele e jogaram ele na Dungeon Proibida... até a mira FPS travar no Boss Nv. 50 com Crítico x999! Restam só 5 balas. **VOCÊ ESCOLHE O EP. 02:** comenta **A** (Voltar pra Guilda) ou **B** (Caçar o Dragão)! 👇
+- **Hashtags:** `#shorts #rpg #fps #isekai #animacao3d #serieanimada #anime #games #plottwist #brasil #viral`
+
+---
+
+## Atirador no RPG • Temp. 1, Ep. 02 (Opção B) — O Dragão Carmesim (`capa_youtube_21_atirador_ep02_cacar_dragao.png`)
+- **Título:** Vocês escolheram CAÇAR O DRAGÃO NV. 99 com 1 TIRO! 🐉🎯 (Atirador no RPG • Ep. 02)
+- **Legenda breve:** Opção B venceu! Rian subiu a Montanha de Cinzas contra o Dragão Carmesim Rank SS — escama blindada deu Dano 0%, então ele acertou o núcleo dentro da boca e ganhou uma BALA DE FOGO! Mas a Maga de Gelo viu tudo! **VOCÊ ESCOLHE O EP. 03:** comenta **A** (Confiar na Lira) ou **B** (Voltar pra Guilda)! 👇
+- **Hashtags:** `#shorts #rpg #fps #dragao #isekai #animacao3d #serieanimada #anime #games #plottwist #viral`

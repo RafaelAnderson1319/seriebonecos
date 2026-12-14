@@ -11,6 +11,7 @@ const path = require('path');
 async function renderCoverFormat(page, cfg, mode) {
   return await page.evaluate((spec, formatMode) => {
     const isTT = formatMode === 'tiktok';
+    const isIG = formatMode === 'instagram';
     const W = 1080;
     const H = isTT ? 1440 : 1920;
     const INK = spec.charStyle === 'chibi_round' ? '#2C3144' : '#2A2633';
@@ -25,10 +26,11 @@ async function renderCoverFormat(page, cfg, mode) {
     // 1. Vibrant sunburst background
     c.save();
     const themes = {
-      red:  ['#DC2626', '#991B1B'],
-      blue: ['#2563EB', '#1D4ED8'],
-      gold: ['#D97706', '#B45309'],
-      dark: ['#1E2438', '#111626']
+      red:   ['#DC2626', '#991B1B'],
+      blue:  ['#2563EB', '#1D4ED8'],
+      green: ['#16A34A', '#15803D'],
+      gold:  ['#D97706', '#B45309'],
+      dark:  ['#1E2438', '#111626']
     };
     const bgCols = themes[spec.bgTheme] || themes.blue;
     c.fillStyle = bgCols[0];
@@ -79,14 +81,14 @@ async function renderCoverFormat(page, cfg, mode) {
     c.fillStyle = vig; c.fillRect(0, 0, W, H);
 
     // Ground floor band
-    const floorY = isTT ? 1215 : 1545;
+    const floorY = isTT ? 1215 : (isIG ? 1445 : 1545);
     c.fillStyle = 'rgba(15,23,42,0.80)';
     c.fillRect(0, floorY, W, H - floorY);
     c.strokeStyle = INK; c.lineWidth = 10;
     c.beginPath(); c.moveTo(0, floorY); c.lineTo(W, floorY); c.stroke();
 
     // 2. Hero Prop centered between headline and characters
-    const propY = isTT ? 575 : 745;
+    const propY = isTT ? 575 : (isIG ? 775 : 745);
     if (spec.prop === 'counter_card') {
       const sc = isTT ? 0.78 : 0.96;
       c.save(); c.translate(W / 2, propY); c.scale(sc, sc);
@@ -126,6 +128,21 @@ async function renderCoverFormat(page, cfg, mode) {
       c.save(); c.translate(W / 2, propY); c.scale(sc, sc); c.translate(-W / 2, -740);
       drawBoletoProp(c, 1.0, 0.2, 'bomb');
       c.restore();
+    } else if (spec.prop === 'fita_isolante') {
+      const sc = isTT ? 0.62 : 0.78;
+      c.save(); c.translate(W / 2, propY); c.scale(sc, sc); c.translate(-W / 2, -740);
+      drawFitaIsolanteProp(c, 1.0, 0.2, 'holy');
+      c.restore();
+    } else if (spec.prop === 'zap_bomdia') {
+      const sc = isTT ? 0.62 : 0.78;
+      c.save(); c.translate(W / 2, propY); c.scale(sc, sc); c.translate(-W / 2, -740);
+      drawZapGroupProp(c, 1.0, 0.2, 'cover');
+      c.restore();
+    } else if (spec.prop === 'lie_hud') {
+      const sc = isTT ? 0.62 : 0.78;
+      c.save(); c.translate(W / 2, propY); c.scale(sc, sc); c.translate(-W / 2, -740);
+      drawLieDetectorProp(c, 1.0, 0.2, 'hud');
+      c.restore();
     } else if (spec.propBig) {
       // Generic clean impact card for any future video without custom prop!
       const sc = isTT ? 0.80 : 0.96;
@@ -142,8 +159,8 @@ async function renderCoverFormat(page, cfg, mode) {
     }
 
     // 3. Characters (supports BOTH 'chibi_round' and 'blocky', t: 0.1 = no blinking!)
-    const charY = isTT ? 1245 : 1585;
-    const charScale = isTT ? 1.04 : 1.24;
+    const charY = isTT ? 1245 : (isIG ? 1480 : 1585);
+    const charScale = isTT ? 1.04 : (isIG ? 1.04 : 1.24);
     const xs = spec.chars.length === 1 ? [W / 2] : [285, 795];
     spec.chars.forEach((ch, idx) => {
       const st = ch.style || spec.charStyle || 'blocky';
@@ -154,11 +171,11 @@ async function renderCoverFormat(page, cfg, mode) {
     // Center divider (Heart for emotional stories or Lightning VS!)
     if (spec.chars.length >= 2) {
       if (spec.divider === 'heart') {
-        drawHeart(c, W / 2, isTT ? 1045 : 1355, isTT ? 1.55 : 1.85, '#FB7185');
+        drawHeart(c, W / 2, isTT ? 1045 : (isIG ? 1275 : 1355), isTT ? 1.55 : 1.75, '#FB7185');
       } else {
         c.save();
-        c.translate(W / 2, isTT ? 1055 : 1365);
-        c.scale(isTT ? 0.88 : 1.0, isTT ? 0.88 : 1.0);
+        c.translate(W / 2, isTT ? 1055 : (isIG ? 1285 : 1365));
+        c.scale(isTT || isIG ? 0.88 : 1.0, isTT || isIG ? 0.88 : 1.0);
         c.fillStyle = '#FACC15'; c.strokeStyle = INK; c.lineWidth = 10;
         c.beginPath();
         c.moveTo(16, -80); c.lineTo(-44, 8); c.lineTo(-2, 8); c.lineTo(-24, 84); c.lineTo(46, -10); c.lineTo(2, -10); c.closePath();
@@ -167,40 +184,40 @@ async function renderCoverFormat(page, cfg, mode) {
       }
     }
 
-    // 4. Top Badge + Giant 2-Line Impact Headline
+    // 4. Top Badge + Giant 2-Line Impact Headline (IG sits cleanly inside y=240..1680 3:4 profile grid!)
     c.save();
-    const badgeY = isTT ? 64 : 175;
-    c.font = '900 38px "Segoe UI", "Arial Black", sans-serif';
-    const bw = Math.min(880, c.measureText(spec.topBadge.text).width + 86);
+    const badgeY = isTT ? 64 : (isIG ? 276 : 175);
+    c.font = '900 36px "Segoe UI", "Arial Black", sans-serif';
+    const bw = Math.min(860, c.measureText(spec.topBadge.text).width + 82);
     c.fillStyle = spec.topBadge.bg; c.strokeStyle = INK; c.lineWidth = 9;
-    c.beginPath(); c.roundRect(W / 2 - bw / 2, badgeY, bw, 76, 38); c.fill(); c.stroke();
+    c.beginPath(); c.roundRect(W / 2 - bw / 2, badgeY, bw, 74, 37); c.fill(); c.stroke();
     c.fillStyle = spec.topBadge.fg; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(spec.topBadge.text, W / 2, badgeY + 40, bw - 50);
+    c.fillText(spec.topBadge.text, W / 2, badgeY + 39, bw - 48);
 
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.lineJoin = 'round'; c.miterLimit = 2;
     const drawBigLine = (txt, y, fill) => {
-      c.font = isTT ? '900 106px "Segoe UI", "Arial Black", sans-serif' : '900 112px "Segoe UI", "Arial Black", sans-serif';
+      c.font = isIG ? '900 96px "Segoe UI", "Arial Black", sans-serif' : (isTT ? '900 104px "Segoe UI", "Arial Black", sans-serif' : '900 112px "Segoe UI", "Arial Black", sans-serif');
       const tw = c.measureText(txt).width;
-      const maxW = W - 76;
+      const maxW = isIG ? 880 : (W - 92);
       const sc = tw > maxW ? maxW / tw : 1;
       c.save(); c.translate(W / 2, y); c.scale(sc, sc);
       c.shadowColor = 'rgba(0,0,0,0.82)'; c.shadowBlur = 18; c.shadowOffsetY = 11;
-      c.strokeStyle = '#111118'; c.lineWidth = 24;
+      c.strokeStyle = '#111118'; c.lineWidth = 22;
       c.strokeText(txt, 0, 0);
       c.shadowBlur = 0; c.shadowOffsetY = 0;
       c.fillStyle = fill;
       c.fillText(txt, 0, 0);
       c.restore();
     };
-    drawBigLine(spec.line1, isTT ? 228 : 355, '#FFFFFF');
-    drawBigLine(spec.line2, isTT ? 344 : 480, spec.line2Color || '#FDE047');
+    drawBigLine(spec.line1, isTT ? 228 : (isIG ? 426 : 355), '#FFFFFF');
+    drawBigLine(spec.line2, isTT ? 344 : (isIG ? 534 : 480), spec.line2Color || '#FDE047');
 
     // 5. Bottom Hook Pill
-    const pillY = isTT ? 1300 : 1665;
-    const pillH = isTT ? 92 : 98;
-    c.font = isTT ? '900 42px "Segoe UI", "Arial Black", sans-serif' : '900 44px "Segoe UI", "Arial Black", sans-serif';
-    const pw = Math.min(940, c.measureText(spec.bottomPill.text).width + 92);
+    const pillY = isTT ? 1300 : (isIG ? 1525 : 1665);
+    const pillH = isIG ? 90 : (isTT ? 92 : 98);
+    c.font = isIG ? '900 40px "Segoe UI", "Arial Black", sans-serif' : (isTT ? '900 42px "Segoe UI", "Arial Black", sans-serif' : '900 44px "Segoe UI", "Arial Black", sans-serif');
+    const pw = Math.min(isIG ? 880 : 940, c.measureText(spec.bottomPill.text).width + 86);
     c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 16; c.shadowOffsetY = 8;
     c.fillStyle = spec.bottomPill.bg;
     c.strokeStyle = spec.bottomPill.border || '#FFFFFF';
@@ -255,17 +272,19 @@ async function generateAutoCovers(page, proj, outDir) {
   const cfg = { ...(proj.cover || deriveFallbackCover(proj)), charStyle: proj.charStyle || 'blocky' };
 
   const ttData = await renderCoverFormat(page, cfg, 'tiktok');
-  const ttBuf = Buffer.from(ttData.replace(/^data:image\/png;base64,/, ''), 'base64');
   const ttPath = path.join(ttDir, `capa_tiktok_${slug}.png`);
+  fs.writeFileSync(ttPath, Buffer.from(ttData.replace(/^data:image\/png;base64,/, ''), 'base64'));
+
+  // Instagram Reels uploads require 9:16 (1080x1920) with all content centered inside the 3:4 profile grid crop (y=240..1680)!
+  const igData = await renderCoverFormat(page, cfg, 'instagram');
   const igPath = path.join(igDir, `capa_instagram_${slug}.png`);
-  fs.writeFileSync(ttPath, ttBuf);
-  fs.writeFileSync(igPath, ttBuf); // Instagram grid uses 3:4 (1080x1440) too!
+  fs.writeFileSync(igPath, Buffer.from(igData.replace(/^data:image\/png;base64,/, ''), 'base64'));
 
   const ytData = await renderCoverFormat(page, cfg, 'youtube');
   const ytPath = path.join(ytDir, `capa_youtube_${slug}.png`);
   fs.writeFileSync(ytPath, Buffer.from(ytData.replace(/^data:image\/png;base64,/, ''), 'base64'));
 
-  console.log(`  AUTO-COVERS ready -> Instagram (3:4): ${igPath} | TikTok (3:4): ${ttPath} | YouTube (9:16): ${ytPath}`);
+  console.log(`  AUTO-COVERS ready -> Instagram (9:16 grid-safe): ${igPath} | TikTok (3:4): ${ttPath} | YouTube (9:16): ${ytPath}`);
   return { igPath, ttPath, ytPath };
 }
 

@@ -1,6 +1,6 @@
 # Legendas Virais & Hashtags — Instagram Reels (Perfil Multi-Séries)
 
-Pasta das capas (`1080×1440`, `3:4` — grid oficial do Instagram) e avatares (`1080×1080`): `output/instagram/`
+Pasta das capas (`1080×1920`, `9:16` com zona segura central `3:4` para Reels + grid do perfil) e avatares (`1080×1080`): `output/instagram/`
 
 > **Regra Permanente:** Toda legenda abaixo segue a estrutura de retenção e viralização do Reels: **Gancho antes do *"mais..."*** + **Tag da Série/EP** + **CTA de Comentário (1 segundo)** + **Gatilho de Envio no Direct (*Sends*)** + **Comentário Fixado** + **8–12 Hashtags estratégicas**.
 
@@ -31,4 +31,154 @@ Segue o perfil pra não perder a continuação + novas séries animadas todo dia
 ```text
 🗳️ QUEM MANDA NO EP. 02 É VOCÊ!
 Comenta 🅰️ (Fita Isolante) ou 🅱️ (Grupo da Família) — a opção com mais votos vira o próximo episódio! 👇👽
+```
+
+---
+
+## Zeca, o ET na CLT • EP. 02 (Opção A) — A Fita Isolante (`capa_instagram_17_zeca_ep02a_fita_isolante.png`)
+
+- **Nome do Episódio:** `Zeca, o ET na CLT | EP. 02 — A Fita Isolante 🔧🛸`
+- **Arquivo de Vídeo:** `output/video_17_zeca_ep02a_fita_isolante.mp4` (`59.08s` com vinheta narrada)
+- **Legenda Viral (copiar e colar):**
+
+```text
+Um mecânico de chinelo consertou uma NAVE ALIENÍGENA em 10 segundos com fita isolante... 😭🔧
+
+🎬 Zeca, o ET na CLT • EP. 02 — A Fita Isolante
+O laser galáctico falhou, mas o Seu Tonho deu 3 voltas de fita preta, um nó de arame e a nave ligou em 200%! Peças: 2/10 🛸⚡
+
+👇 VOCÊ DECIDE O EP. 03! Comenta agora:
+🅰️ Vale-Transporte 🚌
+🅱️ Grupo da Família 📱
+
+📲 Manda pro seu amigo que resolve QUALQUER problema da vida com fita isolante e arame!
+Segue o perfil pra acompanhar a saga do Zeca + novas séries animadas todo dia ✨
+
+#reelsbrasil #animacao #serieanimada #gambiarra #fitaisolante #clt #humorbrasil #comedia #et #mecanico #viral
+```
+
+- **Comentário Fixado (postar logo após publicar):**
+```text
+🗳️ VOCÊ ESCOLHE O EP. 03!
+Comenta 🅰️ (Vale-Transporte) ou 🅱️ (Grupo da Família) — faltam só 8 peças pra nave decolar! 👇👽
+```
+
+---
+
+## Zeca, o ET na CLT • EP. 02 (Opção B) — O Grupo da Família (`capa_instagram_18_zeca_ep02b_grupo_familia.png`)
+
+- **Nome do Episódio:** `Zeca, o ET na CLT | EP. 02 — O Grupo da Família 📱🌻`
+- **Arquivo de Vídeo:** `output/video_18_zeca_ep02b_grupo_familia.mp4` (`57.24s` com vinheta narrada)
+- **Legenda Viral (copiar e colar):**
+
+```text
+O ET entrou no grupo da família às 05:40 e achou que "BOM DIA" com girassol era código de guerra... 😭🌻
+
+🎬 Zeca, o ET na CLT • EP. 02 — O Grupo da Família
+Entre 40 fotos brilhando e um áudio de 6 minutos do Tio Jorge, o Zeca entrou em pânico e vazou o mapa da galáxia no zap! Peças: 2/10 🛸📱
+
+👇 VOCÊ DECIDE O EP. 03! Comenta agora:
+🅰️ Fita Isolante 🔧
+🅱️ Vale-Transporte 🚌
+
+📲 Manda pra quem manda "Bom Dia" com girassol todo dia ou manda áudio de 6 minutos no grupo!
+Segue o perfil pra não perder o EP. 03 + novas séries animadas todo dia ✨
+
+#reelsbrasil #animacao #serieanimada #grupodafamilia #bomdia #whatsapp #humorbrasil #comedia #clt #et #viral
+```
+
+- **Comentário Fixado (postar logo após publicar):**
+```text
+🗳️ VOCÊ ESCOLHE O EP. 03!
+Comenta 🅰️ (Fita Isolante) ou 🅱️ (Vale-Transporte) — quem vencer vira o próximo episódio! 👇👽
+```
+
+---
+
+## Mentira na Testa • EP. 01 — O Chefe Ladrão (`capa_instagram_19_mentira_ep01_chefe_ladrao.png`)
+
+- **Nome do Episódio:** `Mentira na Testa | EP. 01 — O Chefe Ladrão ⚡🚨`
+- **Arquivo de Vídeo:** `output/video_19_mentira_ep01_chefe_ladrao.mp4` (`57.97s` com vinheta narrada)
+- **Legenda Viral (copiar e colar):**
+
+```text
+Ele levou um choque na cafeteira da firma e começou a ver MENTIRAS escritas na testa... ⚡😳
+
+🎬 NOVA SÉRIE NO PERFIL: Mentira na Testa • EP. 01 — O Chefe Ladrão
+O gerente roubou o projeto do estagiário pra ganhar R$ 15 mil de bônus... só não esperava a pergunta da senha ao vivo! 🔥💼
+
+👇 VOCÊ DECIDE O EP. 02! Comenta agora:
+🅰️ A Chefe do RH 📋
+🅱️ O Segredo do Diretor 🚨
+
+📲 Manda pro seu amigo que já teve ideia roubada no trabalho (ou que ia amar esse poder na firma)!
+Segue o perfil pra acompanhar essa série + Zeca, o ET na CLT todo dia ✨
+
+#reelsbrasil #animacao #serieanimada #trabalho #estagiario #karma #plottwist #chefe #clt #historiascurtas #viral
+```
+
+- **Comentário Fixado (postar logo após publicar):**
+```text
+🗳️ NOVA SÉRIE NO AR — VOCÊ DECIDE O EP. 02!
+Comenta 🅰️ (A Chefe do RH) ou 🅱️ (O Segredo do Diretor) — o que será que o Diretor tá escondendo na testa?! 👇🚨
+```
+
+---
+
+## Atirador no RPG • EP. 01 — A Classe Proibida (`capa_instagram_20_atirador_ep01_classe_proibida.png`)
+
+- **Nome do Episódio:** `Atirador no RPG | EP. 01 — A Classe Proibida 🎯⚡`
+- **Arquivo de Vídeo:** `output/video_20_atirador_ep01_classe_proibida.mp4` (`50.23s` com vinheta narrada)
+- **Legenda Viral (copiar e colar):**
+
+```text
+Todo mundo despertou Espada e Magia... ele despertou um RIFLE RANK SSS no mundo RPG! 🎯🔥
+
+🎬 NOVA SÉRIE 3D NO PERFIL: Atirador no RPG • EP. 01 — A Classe Proibida
+A guilda riu do status "Nível E" dele e jogou ele na Dungeon Proibida... só não esperavam o Crítico x999 que pulverizou o Chefe Nv. 50 em 1 tiro! Restam só 5 balas ⚡🔫
+
+👇 VOCÊ DECIDE O EP. 02! Comenta agora:
+🅰️ Voltar pra Guilda ⚔️
+🅱️ Caçar o Dragão 🐉
+
+📲 Manda pro seu amigo viciado em RPG, anime isekai ou jogo de tiro FPS!
+Segue o perfil pra não perder o EP. 02 + novas séries animadas todo dia ✨
+
+#reelsbrasil #animacao3d #rpg #fps #isekai #animebrasil #gamesbrasil #serieanimada #minecraftanimation #plottwist #viral
+```
+
+- **Comentário Fixado (postar logo após publicar):**
+```text
+🗳️ NOVA SÉRIE 3D — VOCÊ MANDA NO EP. 02!
+Restam apenas 5 balas no rifle! Comenta 🅰️ (Voltar pra Guilda) ou 🅱️ (Caçar o Dragão) 👇🎯
+```
+
+---
+
+## Atirador no RPG • EP. 02 (Opção B) — O Dragão Carmesim (`capa_instagram_21_atirador_ep02_cacar_dragao.png`)
+
+- **Nome do Episódio:** `Atirador no RPG | EP. 02 — O Dragão Carmesim 🐉🎯`
+- **Arquivo de Vídeo:** `output/video_21_atirador_ep02_cacar_dragao.mp4` (`54.96s` com vinheta narrada — vozes ElevenLabs Brian Grave + Sarah)
+- **Legenda Viral (copiar e colar):**
+
+```text
+Vocês escolheram a OPÇÃO B: caçar o Dragão Nível 99 que nenhum herói derrotou em 100 anos... 🐉🔥
+
+🎬 ATIRADOR NO RPG • EP. 02 — O Dragão Carmesim
+A testa dele tinha escama blindada (Dano 0%), então Rian esperou ele abrir a boca pra cuspir fogo e acertou o Crítico x999 no núcleo! O rifle absorveu uma BALA DE FOGO — mas a Maga de Gelo viu tudo escondida atrás da rocha! 😳⚡
+
+👇 VOCÊ DECIDE O EP. 03! Comenta agora:
+🅰️ Confiar na Lira ❄️
+🅱️ Voltar pra Guilda ⚔️
+
+📲 Manda pro seu amigo viciado em RPG, anime isekai ou jogo de tiro FPS que ia pirar nesse headshot!
+Segue o perfil pra não perder o EP. 03 — episódio novo todo dia ✨
+
+#reelsbrasil #animacao3d #rpg #fps #isekai #dragao #animebrasil #gamesbrasil #serieanimada #plottwist #viral
+```
+
+- **Comentário Fixado (postar logo após publicar):**
+```text
+🗳️ VOCÊS MANDAM NO EP. 03!
+A Maga de Gelo viu o rifle proibido explodir o Dragão Nv. 99! Agora restam 4 balas + 1 BALA DE FOGO 🔥 Comenta 🅰️ (Confiar na Lira) ou 🅱️ (Voltar pra Guilda) 👇🎯
 ```

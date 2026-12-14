@@ -1,3 +1,9 @@
+# Segredos / API Keys locais (NUNCA versionar)
+.env
+.env.*
+render/.env
+render/.env.*
+
 # Mídias pesadas e builds temporários (gerados localmente)
 node_modules/
 output/*.mp4
@@ -8,6 +14,7 @@ render/audio_build_v3_brian/
 render/blocky_builds*/
 render/voice_tests/
 render/voice_match/
+output/testes_voz_narrador/
 analysis/extracted/*/frames_2fps/
 analysis/extracted/*/sheet_*.jpg
 analysis/extracted/micro/

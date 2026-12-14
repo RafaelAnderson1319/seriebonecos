@@ -6,6 +6,7 @@ const { spawn, execFileSync } = require('child_process');
 const { MsEdgeTTS, OUTPUT_FORMAT, ProsodyOptions } = require('msedge-tts');
 const puppeteer = require('puppeteer-core');
 const { generateAutoCovers, generateInstagramAvatar } = require('./auto_covers.cjs');
+const { ensureNarratedOutro, appendNarratedOutro } = require('./build_outro_cta.cjs');
 const { AVATAR_CHAR, PROJECTS } = require('./projects_zeca_s01.cjs');
 
 const FFMPEG = 'ffmpeg';
@@ -253,12 +254,21 @@ function startStaticServer() {
     await page.setViewport({ width: 360, height: 640, deviceScaleFactor: 3 });
     await page.goto(`http://127.0.0.1:${port}/render/blocky_engine.html`, { waitUntil: 'networkidle0', timeout: 30000 });
 
-    // Generate official 1080x1080 Instagram series profile avatar!
-    await generateInstagramAvatar(page, path.join(OUT_DIR, 'instagram', 'avatar_zeca_et_na_clt.png'), AVATAR_CHAR);
+    // Generate official 1080x1080 Instagram series profile avatar (only if missing or --avatar passed)
+    const avatarPath = path.join(OUT_DIR, 'instagram', 'avatar_zeca_et_na_clt.png');
+    if (!fs.existsSync(avatarPath) || process.argv.includes('--avatar')) {
+      await generateInstagramAvatar(page, avatarPath, AVATAR_CHAR);
+    }
 
     const audioOnly = process.argv.includes('--audio-only');
     const coversOnly = process.argv.includes('--covers-only');
-    for (const proj of PROJECTS) {
+    const noOutro = process.argv.includes('--no-outro');
+    const outroInfo = (coversOnly || noOutro) ? { mp4Path: null, durationSec: 0 } : await ensureNarratedOutro(page);
+    const onlyArg = process.argv.find(a => a.startsWith('--only='));
+    const onlyFilter = onlyArg ? onlyArg.slice('--only='.length).toLowerCase() : null;
+    const selectedProjects = onlyFilter ? PROJECTS.filter(p => p.id.toLowerCase().includes(onlyFilter)) : PROJECTS;
+    if (!selectedProjects.length) throw new Error(`No projects matched --only=${onlyFilter}`);
+    for (const proj of selectedProjects) {
       if (coversOnly) { await generateAutoCovers(page, proj, OUT_DIR); continue; }
       console.log(`\n========== BUILDING ${proj.id} (${proj.title}) [style=${proj.charStyle}] ==========`);
       const workDir = path.join(__dirname, 'blocky_builds_zeca', proj.id);
@@ -310,6 +320,8 @@ function startStaticServer() {
       }
 
       const totalSec = cursor;
+      const appendOutro = !noOutro && proj.appendOutro !== false && !!outroInfo.mp4Path;
+      const finalDurationSec = totalSec + (appendOutro ? outroInfo.durationSec : 0);
       const totalSamples = Math.round(totalSec * SAMPLE_RATE);
       const left = new Float32Array(totalSamples);
       const right = new Float32Array(totalSamples);
@@ -325,17 +337,18 @@ function startStaticServer() {
 
       const masterWav = path.join(workDir, 'master.wav');
       writeStereoWav(masterWav, left, right);
-      const projectJson = { id: proj.id, title: proj.title, charStyle: proj.charStyle, subStyle: proj.subStyle, duration: totalSec, sceneCount: scenes.length, captionGroupCount: captionGroups.length, scenes, captionGroups };
+      const projectJson = { id: proj.id, title: proj.title, charStyle: proj.charStyle, subStyle: proj.subStyle, inlineEndCta: false, duration: totalSec, sceneCount: scenes.length, captionGroupCount: captionGroups.length, scenes, captionGroups };
       fs.writeFileSync(path.join(workDir, 'timeline.json'), JSON.stringify(projectJson, null, 2));
 
-      console.log(`  Audio+WordSync ready: ${totalSec.toFixed(2)}s | ${scenes.length} scenes | ${captionGroups.length} caption groups.`);
-      if (totalSec > 59.8) throw new Error(`${proj.id} exceeded 1 minute (${totalSec.toFixed(2)}s > 59.8s)!`);
+      console.log(`  Audio+WordSync ready: ${totalSec.toFixed(2)}s (+outro ${appendOutro ? outroInfo.durationSec.toFixed(2) : '0.00'}s = ${finalDurationSec.toFixed(2)}s) | ${scenes.length} scenes | ${captionGroups.length} caption groups.`);
+      if (finalDurationSec > 59.8) throw new Error(`${proj.id} exceeded 1 minute (${finalDurationSec.toFixed(2)}s > 59.8s)!`);
       if (audioOnly) continue;
 
       await page.evaluate((p) => { window.__SET_PROJECT__(p); window.__RENDER_AT__(0); }, projectJson);
 
       const FPS = 30;
       const TOTAL_FRAMES = Math.ceil(FPS * totalSec);
+      const rawMp4 = appendOutro ? path.join(workDir, `${proj.id}_raw.mp4`) : path.join(OUT_DIR, `${proj.id}.mp4`);
       const outMp4 = path.join(OUT_DIR, `${proj.id}.mp4`);
       const verifyJpg = path.join(OUT_DIR, `verify_${proj.id}.jpg`);
 
@@ -344,7 +357,7 @@ function startStaticServer() {
         '-i', masterWav,
         '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-movflags', '+faststart',
-        '-t', String(totalSec), outMp4
+        '-t', String(totalSec), rawMp4
       ], { stdio: ['pipe', 'ignore', 'pipe'] });
 
       let ffErr = '';
@@ -361,9 +374,14 @@ function startStaticServer() {
       ff.stdin.end();
       await new Promise((resolve, reject) => ff.on('close', c => c === 0 ? resolve() : reject(new Error(ffErr.slice(-500)))));
 
+      // REGRA PERMANENTE: anexar automaticamente o vídeo separado narrado (Curte/Comenta/Segue) logo após o episódio!
+      if (appendOutro) {
+        appendNarratedOutro(rawMp4, outMp4, outroInfo.mp4Path);
+      }
+
       execFileSync(FFMPEG, [
         '-y', '-i', outMp4,
-        '-vf', `fps=16/${totalSec},scale=270:480,drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='%{pts\\:hms}':x=8:y=8:fontsize=20:fontcolor=yellow:box=1:boxcolor=black@0.65,tile=4x4`,
+        '-vf', `fps=16/${finalDurationSec},scale=270:480,drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='%{pts\\:hms}':x=8:y=8:fontsize=20:fontcolor=yellow:box=1:boxcolor=black@0.65,tile=4x4`,
         '-frames:v', '1', '-q:v', '3', verifyJpg
       ], { stdio: 'ignore' });
 

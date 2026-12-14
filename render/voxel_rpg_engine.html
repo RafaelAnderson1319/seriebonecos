@@ -1,0 +1,1704 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D Voxel-Anime RPG/FPS Engine — 1080x1920 @ 30fps</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: relative; width: 360px; height: 640px; overflow: hidden; }
+  canvas#glstage  { position: absolute; left: 0; top: 0; width: 360px; height: 640px; display: block; }
+  canvas#hudstage { position: absolute; left: 0; top: 0; width: 360px; height: 640px; display: block; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="glstage" width="1080" height="1920"></canvas>
+  <canvas id="hudstage" width="1080" height="1920"></canvas>
+</div>
+
+<script type="module">
+import * as THREE from '/render/node_modules/three/build/three.module.js';
+
+const W = 1080, H = 1920;
+const glCanvas  = document.getElementById('glstage');
+const hudCanvas = document.getElementById('hudstage');
+const hctx      = hudCanvas.getContext('2d');
+
+const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true, alpha: false });
+renderer.setSize(W, H, false);
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(48, W / H, 0.08, 120);
+
+let PROJECT = null;
+
+// --- MOTION CURVES ---
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const crvSCurve = (t) => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const crvWhipOut = (t) => { t = clamp(t); return t === 1 ? 1 : 1 - Math.pow(2, -9 * t); };
+const crvOvershoot = (t) => { t = clamp(t); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const crvShake = (t, amp = 0.14) => amp * Math.exp(-7 * t) * Math.sin(48 * t);
+function hash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+// --- PROCEDURAL CRISP 16x16 PIXEL-ART BLOCK TEXTURES (NEAREST FILTER) ---
+const TEX_CACHE = {};
+function makePixelTex(key, drawFn, size = 16) {
+  if (TEX_CACHE[key]) return TEX_CACHE[key];
+  const cv = document.createElement('canvas');
+  cv.width = size; cv.height = size;
+  const c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  drawFn(c, size);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  TEX_CACHE[key] = tex;
+  return tex;
+}
+
+function noiseFill(c, size, baseHex, shades, seed = 1) {
+  c.fillStyle = baseHex; c.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const h = hash(x * 37 + y * 91 + seed * 17);
+      if (h > 0.52) {
+        c.fillStyle = shades[Math.floor(hash(x * 13 + y * 53 + seed) * shades.length)];
+        c.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+}
+
+const MAT_CACHE = {};
+function getBlockMat(type) {
+  if (MAT_CACHE[type]) return MAT_CACHE[type];
+  let mat;
+  if (type === 'grass') {
+    const top = makePixelTex('grass_top', (c, s) => noiseFill(c, s, '#5BA63B', ['#4B8F2E', '#6BBF45', '#427F28'], 11));
+    const side = makePixelTex('grass_side', (c, s) => {
+      noiseFill(c, s, '#855A38', ['#724A2C', '#946743', '#664126'], 12);
+      c.fillStyle = '#5BA63B'; c.fillRect(0, 0, s, 4);
+      for (let x = 0; x < s; x++) {
+        const drop = Math.floor(hash(x * 23) * 3);
+        c.fillStyle = x % 2 ? '#4B8F2E' : '#6BBF45';
+        c.fillRect(x, 3, 1, 1 + drop);
+      }
+    });
+    const bot = makePixelTex('dirt', (c, s) => noiseFill(c, s, '#855A38', ['#724A2C', '#946743'], 13));
+    const mSide = new THREE.MeshStandardMaterial({ map: side, roughness: 0.92 });
+    mat = [mSide, mSide, new THREE.MeshStandardMaterial({ map: top, roughness: 0.90 }), new THREE.MeshStandardMaterial({ map: bot, roughness: 0.95 }), mSide, mSide];
+  } else if (type === 'cobble') {
+    const t = makePixelTex('cobble', (c, s) => {
+      noiseFill(c, s, '#82878F', ['#6E747D', '#989EA8', '#5C616B'], 21);
+      c.fillStyle = '#4B5059';
+      c.fillRect(0, 5, s, 1); c.fillRect(0, 11, s, 1);
+      c.fillRect(5, 0, 1, 5); c.fillRect(11, 5, 1, 6); c.fillRect(4, 11, 1, 5);
+    });
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.88 });
+  } else if (type === 'stone_brick') {
+    const t = makePixelTex('stone_brick', (c, s) => {
+      noiseFill(c, s, '#5A6270', ['#4D5461', '#697282', '#3F4552'], 22);
+      c.fillStyle = '#2C313C';
+      c.fillRect(0, 7, s, 1); c.fillRect(0, 15, s, 1);
+      c.fillRect(7, 0, 1, 8); c.fillRect(15, 8, 1, 8);
+    });
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.90 });
+  } else if (type === 'mossy_brick') {
+    const t = makePixelTex('mossy_brick', (c, s) => {
+      noiseFill(c, s, '#48505C', ['#3B424D', '#586270', '#3E6E3B', '#2E562C'], 23);
+      c.fillStyle = '#242933';
+      c.fillRect(0, 7, s, 1); c.fillRect(0, 15, s, 1); c.fillRect(7, 0, 1, 8);
+    });
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 });
+  } else if (type === 'obsidian') {
+    const t = makePixelTex('obsidian', (c, s) => noiseFill(c, s, '#1B1629', ['#120E1D', '#2D2246', '#3B2B5E', '#0D0A14'], 24));
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.48, metalness: 0.25 });
+  } else if (type === 'marble') {
+    const t = makePixelTex('marble', (c, s) => noiseFill(c, s, '#ECECE8', ['#E0DFDA', '#F7F7F4', '#D4D3CC'], 25));
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.55 });
+  } else if (type === 'gold') {
+    const t = makePixelTex('gold', (c, s) => {
+      noiseFill(c, s, '#F5B82E', ['#E5A21A', '#FFD354', '#C98512'], 26);
+      c.strokeStyle = '#B8780E'; c.strokeRect(0.5, 0.5, s - 1, s - 1);
+    });
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.32, metalness: 0.55 });
+  } else if (type === 'red_carpet') {
+    const t = makePixelTex('red_carpet', (c, s) => noiseFill(c, s, '#C82829', ['#B21F20', '#D93838'], 27));
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
+  } else if (type === 'brick_roof') {
+    const t = makePixelTex('brick_roof', (c, s) => {
+      noiseFill(c, s, '#A44432', ['#8F3727', '#B8523E', '#7C2E20'], 28);
+      c.fillStyle = '#5D2319';
+      for (let y = 3; y < s; y += 4) c.fillRect(0, y, s, 1);
+      for (let y = 0; y < s; y += 4) { const off = (y % 8) ? 4 : 0; for (let x = off; x < s; x += 8) c.fillRect(x, y, 1, 4); }
+    });
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 });
+  } else if (type === 'plaster') {
+    const t = makePixelTex('plaster', (c, s) => noiseFill(c, s, '#EAE0C8', ['#DFD3B6', '#F3ECDA'], 29));
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 });
+  } else if (type === 'oak_log') {
+    const t = makePixelTex('oak_log', (c, s) => {
+      noiseFill(c, s, '#5C3C24', ['#4A2E1A', '#6E4A2E', '#3D2414'], 30);
+      for (let x = 2; x < s; x += 4) { c.fillStyle = '#3A2313'; c.fillRect(x, 0, 1, s); }
+    });
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 });
+  } else if (type === 'oak_plank') {
+    const t = makePixelTex('oak_plank', (c, s) => {
+      noiseFill(c, s, '#B08252', ['#9E7143', '#C09260'], 31);
+      c.fillStyle = '#7C5530';
+      for (let y = 3; y < s; y += 4) c.fillRect(0, y, s, 1);
+    });
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.86 });
+  } else if (type === 'leaves_green') {
+    const t = makePixelTex('leaves_green', (c, s) => noiseFill(c, s, '#3B7D2C', ['#2E6421', '#4E993C', '#245219'], 32));
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
+  } else if (type === 'leaves_cherry') {
+    const t = makePixelTex('leaves_cherry', (c, s) => noiseFill(c, s, '#F5A5C8', ['#F9C2DA', '#E37AA8', '#FAD8E8'], 33));
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.90 });
+  } else if (type === 'basalt') {
+    const t = makePixelTex('basalt', (c, s) => {
+      noiseFill(c, s, '#262129', ['#1A161D', '#342D38', '#423947', '#131016'], 34);
+      c.fillStyle = '#120F14';
+      c.fillRect(0, 6, s, 1); c.fillRect(6, 0, 1, 6); c.fillRect(11, 6, 1, 10);
+    });
+    mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.90 });
+  } else if (type === 'lava') {
+    const t = makePixelTex('lava', (c, s) => {
+      noiseFill(c, s, '#EA580C', ['#F97316', '#FACC15', '#DC2626', '#FEF08A'], 35);
+    });
+    mat = new THREE.MeshStandardMaterial({ map: t, emissive: 0xFF5500, emissiveMap: t, emissiveIntensity: 1.65, roughness: 0.45 });
+  } else {
+    mat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.9 });
+  }
+  MAT_CACHE[type] = mat;
+  return mat;
+}
+
+const BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
+
+// --- ANIME PIXEL-ART 64x64 FACE TEXTURE GENERATOR (SIGNATURE OF REFERENCE VIDEOS!) ---
+function makeAnimeFaceTexture(cfg) {
+  const {
+    skin = '#F4C7A1',
+    hair = '#261C18',
+    eyeColor = '#22C55E',
+    eyeDark  = '#14532D',
+    expr = 'neutral',     // neutral, sad, shock, angry, smug, happy, closed, power_glow
+    blush = false,
+    headband = null,      // e.g. '#DC2626'
+    blink = false
+  } = cfg;
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 64;
+  const c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+
+  // Base warm voxel skin + subtle side shading
+  c.fillStyle = skin; c.fillRect(0, 0, 64, 64);
+  c.fillStyle = 'rgba(0,0,0,0.06)';
+  c.fillRect(0, 0, 4, 64); c.fillRect(60, 0, 4, 64); c.fillRect(0, 58, 64, 6);
+
+  // Top Hair Bangs (pixel-art stepped locks matching reference!)
+  c.fillStyle = hair;
+  c.fillRect(0, 0, 64, 14);
+  const locks = [[0, 14, 10, 14], [10, 14, 6, 8], [22, 14, 10, 7], [38, 14, 8, 9], [52, 14, 12, 14]];
+  for (const [lx, ly, lw, lh] of locks) c.fillRect(lx, ly, lw, lh);
+  // Subtle hair highlight pixels
+  c.fillStyle = 'rgba(255,255,255,0.14)';
+  c.fillRect(8, 4, 14, 3); c.fillRect(34, 5, 16, 3);
+
+  // Optional Headband across forehead (like reference protagonist!)
+  if (headband) {
+    c.fillStyle = headband; c.fillRect(0, 8, 64, 7);
+    c.fillStyle = '#F8FAFC'; c.fillRect(0, 13, 64, 3);
+  }
+
+  // Blush pixels
+  if (blush || expr === 'happy') {
+    c.fillStyle = 'rgba(244,114,182,0.52)';
+    c.fillRect(6, 44, 10, 5); c.fillRect(48, 44, 10, 5);
+  }
+
+  // --- EXPRESSIVE ANIME PIXEL EYES (Left x=8..24, Right x=40..56, y=26..43) ---
+  const drawEye = (ex, side) => {
+    if (blink || expr === 'closed') {
+      c.fillStyle = '#181822';
+      c.fillRect(ex + 1, 36, 15, 3);
+      c.fillRect(ex, 35, 3, 2); c.fillRect(ex + 14, 35, 3, 2);
+      return;
+    }
+    if (expr === 'happy') {
+      c.fillStyle = '#181822';
+      c.fillRect(ex + 3, 30, 10, 3);
+      c.fillRect(ex + 1, 33, 3, 3); c.fillRect(ex + 12, 33, 3, 3);
+      return;
+    }
+    const isPower = expr === 'power_glow';
+    const isShock = expr === 'shock';
+    const isAngry = expr === 'angry';
+    const isSmug  = expr === 'smug';
+
+    // White sclera
+    c.fillStyle = '#FFFFFF';
+    c.fillRect(ex, 28, 16, 15);
+
+    // Big colored anime iris!
+    const ix = ex + (side < 0 ? 3 : 2);
+    const iw = isShock ? 9 : 11;
+    const ih = isShock ? 10 : 12;
+    const iy = isShock ? 30 : 29;
+    c.fillStyle = isPower ? eyeColor : eyeDark;
+    c.fillRect(ix, iy, iw, ih);
+    c.fillStyle = eyeColor;
+    c.fillRect(ix + 1, iy + 2, iw - 2, ih - 3);
+    // Bright anime lower crescent bounce
+    c.fillStyle = isPower ? '#FFFFFF' : 'rgba(255,255,255,0.55)';
+    c.fillRect(ix + 2, iy + ih - 3, iw - 4, 2);
+    // Dark center pupil
+    c.fillStyle = isPower ? eyeDark : '#0D111C';
+    c.fillRect(ix + Math.floor(iw / 2) - 2, iy + Math.floor(ih / 2) - 2, isShock ? 3 : 4, isShock ? 4 : 5);
+    // Crisp white specular anime catchlights!
+    c.fillStyle = '#FFFFFF';
+    c.fillRect(ix + 1, iy + 1, 3, 3);
+    c.fillRect(ix + iw - 3, iy + ih - 4, 2, 2);
+
+    // Thick dark curved upper anime eyelashes
+    c.fillStyle = '#141520';
+    c.fillRect(ex - 1, 26, 18, 3);
+    c.fillRect(side < 0 ? ex - 2 : ex + 15, 28, 3, 4);
+
+    // Eyelid cut for smug / angry / power_glow
+    if (isSmug || isAngry) {
+      c.fillStyle = skin; c.fillRect(ex - 1, 25, 18, 5);
+      c.fillStyle = '#141520'; c.fillRect(ex - 1, 29, 18, 3);
+    }
+  };
+  drawEye(8, -1);
+  drawEye(40, 1);
+
+  // Expressive floating eyebrows
+  c.fillStyle = hair === '#F8FAFC' ? '#94A3B8' : '#1E1B24';
+  if (expr === 'angry' || expr === 'power_glow') {
+    // Slanted intense anime V brows!
+    c.fillRect(8, 20, 7, 3); c.fillRect(15, 22, 8, 3);
+    c.fillRect(49, 20, 7, 3); c.fillRect(41, 22, 8, 3);
+  } else if (expr === 'sad') {
+    c.fillRect(8, 23, 7, 3); c.fillRect(15, 20, 8, 3);
+    c.fillRect(49, 23, 7, 3); c.fillRect(41, 20, 8, 3);
+  } else if (expr === 'shock') {
+    c.fillRect(9, 17, 14, 3); c.fillRect(41, 17, 14, 3);
+  } else {
+    c.fillRect(9, 21, 14, 3); c.fillRect(41, 21, 14, 3);
+  }
+
+  // Minimalist anime pixel mouth (x=28..36, y=51..56)
+  c.fillStyle = '#4A2B2B';
+  if (expr === 'shock') {
+    c.fillStyle = '#7F1D1D'; c.fillRect(29, 50, 6, 7);
+  } else if (expr === 'happy') {
+    c.fillRect(28, 51, 8, 2); c.fillRect(29, 53, 6, 2);
+  } else if (expr === 'smug') {
+    c.fillRect(28, 52, 7, 2); c.fillRect(35, 50, 3, 2);
+  } else if (expr === 'sad' || expr === 'angry') {
+    c.fillRect(28, 53, 8, 2); c.fillRect(27, 54, 2, 2); c.fillRect(35, 54, 2, 2);
+  } else {
+    c.fillRect(29, 52, 6, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  // Separate Emissive Map so ONLY the anime eyes glow neon in the dark (skin stays natural!)
+  let emissiveMap = null;
+  if (expr === 'power_glow') {
+    const ecv = document.createElement('canvas');
+    ecv.width = 64; ecv.height = 64;
+    const ec = ecv.getContext('2d');
+    ec.fillStyle = '#000000'; ec.fillRect(0, 0, 64, 64);
+    ec.fillStyle = eyeColor;
+    ec.fillRect(10, 29, 12, 13);
+    ec.fillRect(42, 29, 12, 13);
+    ec.fillStyle = '#FFFFFF';
+    ec.fillRect(12, 31, 4, 4); ec.fillRect(44, 31, 4, 4);
+    emissiveMap = new THREE.CanvasTexture(ecv);
+    emissiveMap.magFilter = THREE.NearestFilter;
+    emissiveMap.minFilter = THREE.NearestFilter;
+    emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  }
+  return { tex, emissiveMap };
+}
+
+function makeTorsoTex(mainHex, accentHex, beltHex = '#3B281E') {
+  const cv = document.createElement('canvas');
+  cv.width = 32; cv.height = 48;
+  const c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  noiseFill(c, 48, mainHex, ['rgba(0,0,0,0.08)', 'rgba(255,255,255,0.08)'], 41);
+  // Collar V + center tunic trim
+  c.fillStyle = accentHex;
+  c.fillRect(11, 0, 10, 6);
+  c.fillRect(14, 6, 4, 26);
+  // Shoulder pauldron trim
+  c.fillRect(0, 0, 6, 8); c.fillRect(26, 0, 6, 8);
+  // Belt + gold buckle
+  c.fillStyle = beltHex; c.fillRect(0, 32, 32, 6);
+  c.fillStyle = '#FACC15'; c.fillRect(13, 32, 6, 6);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// --- 3D VOXEL WEAPONS & ITEMS ---
+function buildVoxelWeapon(type) {
+  const g = new THREE.Group();
+  if (type === 'rifle') {
+    // Sleek 3D Voxel Tactical Plasma Sniper Rifle (FPS Weapon in RPG world!)
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.38, metalness: 0.72 });
+    const mid  = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.65 });
+    const glow = new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0EA5E9, emissiveIntensity: 2.2 });
+    const red  = new THREE.MeshStandardMaterial({ color: 0xEF4444, emissive: 0xDC2626, emissiveIntensity: 2.0 });
+    // Receiver body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.62), dark);
+    body.position.set(0, 0, 0.16); g.add(body);
+    // Stock
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.34), mid);
+    stock.position.set(0, -0.02, -0.26); g.add(stock);
+    // Long sniper barrel
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.72), mid);
+    barrel.position.set(0, 0.03, 0.76); g.add(barrel);
+    // Glowing cyan energy rail along barrel!
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.56), glow);
+    rail.position.set(0, 0.08, 0.64); g.add(rail);
+    // Tactical Holographic Scope on top + glowing red lens!
+    const scope = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.10, 0.30), dark);
+    scope.position.set(0, 0.15, 0.18); g.add(scope);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.03), red);
+    lens.position.set(0, 0.15, 0.34); g.add(lens);
+    // Magazine
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, 0.12), dark);
+    mag.position.set(0, -0.14, 0.24); g.add(mag);
+    // Align barrel along arm -Y and scope along arm +Z so aim_rifle (-90 deg X) points straight forward!
+    g.rotation.x = Math.PI / 2;
+  } else if (type === 'sword') {
+    // Glowing RPG Paladin Voxel Sword!
+    const hilt  = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.35, metalness: 0.65 });
+    const blade = new THREE.MeshStandardMaterial({ color: 0x7DD3FC, emissive: 0x0284C7, emissiveIntensity: 0.85, roughness: 0.25, metalness: 0.5 });
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.08), new THREE.MeshStandardMaterial({ color: 0x5C3C24 }));
+    handle.position.set(0, -0.04, 0); g.add(handle);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.08, 0.10), hilt);
+    guard.position.set(0, 0.08, 0); g.add(guard);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.86, 0.05), blade);
+    b.position.set(0, 0.55, 0); g.add(b);
+    g.rotation.x = Math.PI * 0.42;
+  } else if (type === 'fire_orb') {
+    const orb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), new THREE.MeshStandardMaterial({ color: 0xF97316, emissive: 0xEA580C, emissiveIntensity: 2.2 }));
+    orb.position.set(0, 0.10, 0.10); g.add(orb);
+  }
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  return g;
+}
+
+// --- BUILD 3D VOXEL-ANIME CHARACTER RIG ---
+function createVoxelChar(spec) {
+  const root = new THREE.Group();
+  const skinCol  = spec.skin || '#F4C7A1';
+  const hairCol  = spec.hair || '#261C18';
+  const tunicCol = spec.tunic || '#EA580C';
+  const accCol   = spec.accent || '#F8FAFC';
+  const pantsCol = spec.pants || '#293245';
+
+  const mSkin  = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.85 });
+  const mHair  = new THREE.MeshStandardMaterial({ color: hairCol, roughness: 0.88 });
+  const mPants = new THREE.MeshStandardMaterial({ color: pantsCol, roughness: 0.90 });
+  const mArm   = new THREE.MeshStandardMaterial({ color: tunicCol, roughness: 0.85 });
+  const mTorso = new THREE.MeshStandardMaterial({ map: makeTorsoTex(tunicCol, accCol), roughness: 0.85 });
+
+  // Legs (pivot at hip y = 0.72)
+  const legGeo = new THREE.BoxGeometry(0.24, 0.72, 0.26);
+  const legL = new THREE.Group(); legL.position.set(-0.13, 0.72, 0);
+  const legLM = new THREE.Mesh(legGeo, mPants); legLM.position.y = -0.36; legLM.castShadow = true; legL.add(legLM);
+  const legR = new THREE.Group(); legR.position.set(0.13, 0.72, 0);
+  const legRM = new THREE.Mesh(legGeo, mPants); legRM.position.y = -0.36; legRM.castShadow = true; legR.add(legRM);
+  root.add(legL, legR);
+
+  // Torso (y = 0.72..1.44)
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.28), mTorso);
+  torso.position.y = 1.08; torso.castShadow = true; torso.receiveShadow = true;
+  root.add(torso);
+
+  // Optional Hero Cape on back!
+  if (spec.cape) {
+    const cape = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.92, 0.05), new THREE.MeshStandardMaterial({ color: spec.cape, roughness: 0.88 }));
+    cape.position.set(0, 0.94, -0.17); cape.rotation.x = 0.08; cape.castShadow = true;
+    root.add(cape);
+  }
+
+  // Arms (pivot at shoulder y = 1.40)
+  const armGeo = new THREE.BoxGeometry(0.22, 0.68, 0.24);
+  const handGeo = new THREE.BoxGeometry(0.21, 0.16, 0.23);
+  const armL = new THREE.Group(); armL.position.set(-0.37, 1.40, 0);
+  const armLM = new THREE.Mesh(armGeo, mArm); armLM.position.y = -0.30; armLM.castShadow = true; armL.add(armLM);
+  const handLM = new THREE.Mesh(handGeo, mSkin); handLM.position.y = -0.64; armL.add(handLM);
+
+  const armR = new THREE.Group(); armR.position.set(0.37, 1.40, 0);
+  const armRM = new THREE.Mesh(armGeo, mArm); armRM.position.y = -0.30; armRM.castShadow = true; armR.add(armRM);
+  const handRM = new THREE.Mesh(handGeo, mSkin); handRM.position.y = -0.64; armR.add(handRM);
+  const heldMount = new THREE.Group(); heldMount.position.set(0, -0.66, 0.12);
+  armR.add(heldMount);
+  if (spec.weapon) heldMount.add(buildVoxelWeapon(spec.weapon));
+  root.add(armL, armR);
+
+  // Head (pivot at neck y = 1.44, size 0.54 cube!)
+  const head = new THREE.Group(); head.position.y = 1.44;
+  const { tex: faceTex, emissiveMap } = makeAnimeFaceTexture({
+    skin: skinCol, hair: hairCol, eyeColor: spec.eyeColor || '#22C55E', eyeDark: spec.eyeDark || '#14532D',
+    expr: spec.expr || 'neutral', blush: !!spec.blush, headband: spec.headband || null
+  });
+  const mFace = new THREE.MeshStandardMaterial({
+    map: faceTex, roughness: 0.78,
+    emissive: emissiveMap ? new THREE.Color(0xFFFFFF) : new THREE.Color(0x000000),
+    emissiveMap: emissiveMap || null,
+    emissiveIntensity: emissiveMap ? 2.0 : 0
+  });
+  // BoxGeometry face order: +x, -x, +y, -y, +z (FRONT!), -z
+  const headMats = [mHair, mHair, mHair, mSkin, mFace, mHair];
+  const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.54), headMats);
+  headMesh.position.y = 0.27; headMesh.castShadow = true;
+  head.add(headMesh);
+
+  // 3D Protruding Voxel Hair / Headband / Crown Layer (authentic Minecraft-Anime depth!)
+  const topHair = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.12, 0.58), mHair);
+  topHair.position.y = 0.51; head.add(topHair);
+  // Spiky front bangs blocks
+  for (const [bx, by, bw, bh] of [[-0.22, 0.44, 0.12, 0.10], [0.02, 0.45, 0.14, 0.08], [0.22, 0.44, 0.12, 0.10]]) {
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.06), mHair);
+    lock.position.set(bx, by, 0.28); head.add(lock);
+  }
+  if (spec.headband) {
+    const hb = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 0.58), new THREE.MeshStandardMaterial({ color: spec.headband, roughness: 0.7 }));
+    hb.position.y = 0.46; head.add(hb);
+    // Fluttering headband tail on back!
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.28, 0.05), new THREE.MeshStandardMaterial({ color: spec.headband }));
+    tail.position.set(0.08, 0.34, -0.31); tail.rotation.x = 0.35; head.add(tail);
+  }
+  if (spec.crown) {
+    const cr = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.09, 0.58), getBlockMat('gold'));
+    cr.position.y = 0.56; head.add(cr);
+  }
+  if (spec.halo) {
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 8, 24), new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xFACC15, emissiveIntensity: 2.0 }));
+    halo.rotation.x = Math.PI / 2; halo.position.y = 0.72; head.add(halo);
+  }
+  root.add(head);
+
+  // Store joints for per-frame 3D animation!
+  root.userData = { head, torso, armL, armR, legL, legR, spec };
+  return root;
+}
+
+function poseVoxelChar(charObj, pose, t, headPitch = 0, headYaw = 0) {
+  const { head, armL, armR, legL, legR } = charObj.userData;
+  const breathe = Math.sin(t * 3.4) * 0.02;
+  head.rotation.set(headPitch + Math.sin(t * 2.2) * 0.03, headYaw, 0);
+  armL.rotation.set(0, 0, 0.06 + breathe);
+  armR.rotation.set(0, 0, -0.06 - breathe);
+  legL.rotation.set(0, 0, 0);
+  legR.rotation.set(0, 0, 0);
+
+  if (pose === 'walk') {
+    const sw = Math.sin(t * 8.5) * 0.55;
+    legL.rotation.x = sw; legR.rotation.x = -sw;
+    armL.rotation.x = -sw * 0.75; armR.rotation.x = sw * 0.75;
+  } else if (pose === 'sad_down') {
+    head.rotation.x = 0.42;
+    armL.rotation.x = 0.15; armR.rotation.x = 0.15;
+  } else if (pose === 'point') {
+    armR.rotation.x = -1.42;
+  } else if (pose === 'sword_raise') {
+    armR.rotation.x = -2.25; armR.rotation.z = -0.22;
+    armL.rotation.x = -0.35;
+  } else if (pose === 'aim_rifle') {
+    // Iconic 2-handed FPS tactical aiming stance!
+    armR.rotation.set(-1.46, 0.12, -0.08);
+    armL.rotation.set(-1.38, -0.52, 0.25);
+    head.rotation.y = 0.12;
+  } else if (pose === 'shock_hands') {
+    armL.rotation.set(-2.3, 0, 0.35);
+    armR.rotation.set(-2.3, 0, -0.35);
+  } else if (pose === 'cast_up') {
+    armL.rotation.set(-2.5, 0, 0.22);
+    armR.rotation.set(-2.5, 0, -0.22);
+    head.rotation.x = -0.32;
+  } else if (pose === 'laugh') {
+    armL.rotation.set(-0.6, 0, 0.35);
+    armR.rotation.set(-0.9, 0, -0.35);
+    head.rotation.x = -0.18 + Math.sin(t * 14) * 0.08;
+  }
+}
+
+// --- GIANT 3D OBSIDIAN BOSS GOLEM (WITH SHATTER EXPLOSION!) ---
+function createBossGolem() {
+  const g = new THREE.Group();
+  const mObs  = getBlockMat('obsidian');
+  const mGlow = new THREE.MeshStandardMaterial({ color: 0xEF4444, emissive: 0xDC2626, emissiveIntensity: 3.0 });
+  const mGold = getBlockMat('gold');
+
+  const body = new THREE.Group();
+  // Massive legs
+  for (const sx of [-0.65, 0.65]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.4, 0.85), mObs);
+    leg.position.set(sx, 0.7, 0); leg.castShadow = true; body.add(leg);
+  }
+  // Hulking chest + glowing molten core!
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 1.25), mObs);
+  torso.position.y = 2.25; torso.castShadow = true; body.add(torso);
+  const core = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 1.32), mGlow);
+  core.position.y = 2.35; body.add(core);
+  // Horned shoulder pauldrons
+  for (const sx of [-1.45, 1.45]) {
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 1.15), mObs);
+    sh.position.set(sx, 2.85, 0); sh.castShadow = true; body.add(sh);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.0, 0.75), mObs);
+    arm.position.set(sx * 1.05, 1.65, 0.35); arm.rotation.x = -0.35; arm.castShadow = true; body.add(arm);
+  }
+  // Boss Head + Glowing Crimson Eyes + Obsidian Crown Horns!
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.05, 1.15), mObs);
+  head.position.y = 3.55; head.castShadow = true; body.add(head);
+  for (const ex of [-0.28, 0.28]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.08), mGlow);
+    eye.position.set(ex, 3.62, 0.58); body.add(eye);
+  }
+  for (const hx of [-0.52, 0.52]) {
+    const horn = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.52, 0.22), mGold);
+    horn.position.set(hx, 4.18, 0.05); horn.rotation.z = hx > 0 ? -0.25 : 0.25; body.add(horn);
+  }
+  g.add(body);
+
+  // Shatter Explosion Debris Pool (42 glowing obsidian & plasma cubes!)
+  const shards = [];
+  const shardGroup = new THREE.Group();
+  for (let i = 0; i < 42; i++) {
+    const sz = 0.22 + hash(i * 11) * 0.38;
+    const mat = i % 3 === 0 ? mGlow : (i % 5 === 0 ? mGold : mObs);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), mat);
+    m.userData = {
+      ox: (hash(i * 3) - 0.5) * 2.2,
+      oy: 0.6 + hash(i * 7) * 3.4,
+      oz: (hash(i * 13) - 0.5) * 1.4,
+      vx: (hash(i * 17) - 0.5) * 9.5,
+      vy: 2.0 + hash(i * 19) * 7.5,
+      vz: (hash(i * 23) - 0.5) * 8.5,
+      rx: (hash(i * 29) - 0.5) * 10,
+      ry: (hash(i * 31) - 0.5) * 10
+    };
+    shardGroup.add(m);
+    shards.push(m);
+  }
+  shardGroup.visible = false;
+  g.add(shardGroup);
+  g.userData = { body, shardGroup, shards };
+  return g;
+}
+
+// --- GIANT 3D CRIMSON DRAGON BOSS (RANK SS, FLAPPING WINGS, FIRE BREATH & SHATTER!) ---
+function createCrimsonDragon() {
+  const g = new THREE.Group();
+  const mCrimson = new THREE.MeshStandardMaterial({ color: 0xB91C1C, roughness: 0.52, metalness: 0.14 });
+  const mDarkRed = new THREE.MeshStandardMaterial({ color: 0x7F1D1D, roughness: 0.62, metalness: 0.12 });
+  const mWingMem = new THREE.MeshStandardMaterial({ color: 0xDC2626, roughness: 0.68, side: THREE.DoubleSide });
+  const mGold    = getBlockMat('gold');
+  const mEye     = new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 3.2 });
+  const mCore    = new THREE.MeshStandardMaterial({ color: 0xFFEDD5, emissive: 0xFF6B00, emissiveIntensity: 4.2 });
+  const mFang    = new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.35 });
+
+  const body = new THREE.Group();
+
+  // Massive Crimson Torso + Golden Armored Belly + Dorsal Spines
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.55, 2.85), mCrimson);
+  torso.position.set(0, 2.35, -0.35); torso.castShadow = true; body.add(torso);
+  const belly = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.38, 2.55), mGold);
+  belly.position.set(0, 1.52, -0.30); body.add(belly);
+  for (let i = 0; i < 4; i++) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.52, 0.32), mGold);
+    sp.position.set(0, 3.25, 0.65 - i * 0.72); sp.rotation.x = -0.35; body.add(sp);
+  }
+
+  // Muscular Legs & Golden Talons
+  for (const sx of [-1.12, 1.12]) {
+    const hind = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.45, 0.92), mDarkRed);
+    hind.position.set(sx, 0.85, -0.95); hind.castShadow = true; body.add(hind);
+    const front = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.35, 0.76), mDarkRed);
+    front.position.set(sx * 0.95, 0.80, 0.72); front.rotation.x = -0.18; front.castShadow = true; body.add(front);
+    for (const fz of [-0.62, 1.05]) {
+      const claw = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.36), mGold);
+      claw.position.set(sx * 0.98, 0.14, fz); body.add(claw);
+    }
+  }
+
+  // Segmented Dragon Tail + Golden Blade Tip
+  for (let i = 0; i < 4; i++) {
+    const w = 1.15 - i * 0.20;
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(w, w * 0.8, 0.92), i % 2 ? mDarkRed : mCrimson);
+    seg.position.set(0, 2.05 - i * 0.18, -2.05 - i * 0.82); seg.rotation.x = 0.12; body.add(seg);
+  }
+  const tailTip = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.18, 0.82), mGold);
+  tailTip.position.set(0, 1.35, -5.25); body.add(tailTip);
+
+  // Articulated Massive Left & Right Voxel Wings!
+  const makeWing = (side) => {
+    const wg = new THREE.Group();
+    wg.position.set(side * 1.08, 2.85, -0.25);
+    const arm1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.28, 0.28), mDarkRed);
+    arm1.position.set(side * 1.3, 0.35, 0.15); arm1.rotation.z = side * 0.25; wg.add(arm1);
+    const mem1 = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.08, 1.75), mWingMem);
+    mem1.position.set(side * 1.32, 0.22, -0.70); mem1.rotation.z = side * 0.25; wg.add(mem1);
+    const arm2 = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.22, 0.22), mDarkRed);
+    arm2.position.set(side * 3.45, 0.45, 0.02); arm2.rotation.z = -side * 0.14; wg.add(arm2);
+    const mem2 = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.07, 1.38), mWingMem);
+    mem2.position.set(side * 3.42, 0.32, -0.68); mem2.rotation.z = -side * 0.14; wg.add(mem2);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), mGold);
+    tip.position.set(side * 2.52, 0.72, 0.26); wg.add(tip);
+    return wg;
+  };
+  const wingL = makeWing(-1);
+  const wingR = makeWing(1);
+  body.add(wingL, wingR);
+
+  // Thick Armored Neck rising forward
+  const neck1 = new THREE.Mesh(new THREE.BoxGeometry(1.22, 1.15, 1.15), mCrimson);
+  neck1.position.set(0, 3.05, 0.95); neck1.rotation.x = 0.32; body.add(neck1);
+  const neck2 = new THREE.Mesh(new THREE.BoxGeometry(1.08, 1.05, 1.05), mDarkRed);
+  neck2.position.set(0, 3.55, 1.48); neck2.rotation.x = 0.22; body.add(neck2);
+
+  // Dragon Head Group (Upper Skull, Swept Golden Horns, Fierce Glowing Eyes, Hinged Jaw, Mouth Core!)
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 3.85, 1.95);
+
+  const skull = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.92, 1.72), mCrimson);
+  skull.position.set(0, 0.26, 0.35); skull.castShadow = true; headGroup.add(skull);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.52, 0.95), mDarkRed);
+  snout.position.set(0, 0.12, 1.35); snout.castShadow = true; headGroup.add(snout);
+
+  // Swept-back Golden Horns
+  for (const hx of [-0.54, 0.54]) {
+    const horn = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.32, 0.26), mGold);
+    horn.position.set(hx, 0.92, -0.32); horn.rotation.set(-0.62, 0, hx > 0 ? -0.22 : 0.22); headGroup.add(horn);
+    // Glowing fierce golden eyes + dark brow ridge
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.12), mEye);
+    eye.position.set(hx * 0.96, 0.36, 1.20); eye.rotation.z = hx > 0 ? 0.18 : -0.18; headGroup.add(eye);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.22), mDarkRed);
+    brow.position.set(hx * 0.96, 0.50, 1.18); brow.rotation.z = hx > 0 ? 0.24 : -0.24; headGroup.add(brow);
+  }
+  // Upper fangs
+  for (const fx of [-0.36, 0.36]) {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, 0.14), mFang);
+    f.position.set(fx, -0.22, 1.66); headGroup.add(f);
+  }
+
+  // Hinged Lower Jaw
+  const jawGroup = new THREE.Group();
+  jawGroup.position.set(0, -0.20, 0.12);
+  const lowerJaw = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.30, 1.62), mDarkRed);
+  lowerJaw.position.set(0, -0.12, 0.80); jawGroup.add(lowerJaw);
+  for (const fx of [-0.34, 0.34]) {
+    const lf = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.22, 0.13), mFang);
+    lf.position.set(fx, 0.12, 1.44); jawGroup.add(lf);
+  }
+  headGroup.add(jawGroup);
+
+  // Glowing Fiery Core Deep Inside Open Mouth (The FPS Weakpoint!)
+  const mouthCore = new THREE.Group();
+  mouthCore.position.set(0, -0.14, 1.24);
+  const coreOuter = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.62, 0.66), mCore);
+  const coreInner = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), new THREE.MeshBasicMaterial({ color: 0xFFFFFF }));
+  const coreLight = new THREE.PointLight(0xFF6B00, 16, 10, 1.4);
+  mouthCore.add(coreOuter, coreInner, coreLight);
+  mouthCore.visible = false;
+  headGroup.add(mouthCore);
+
+  // 3D Fire Breath Stream + Flying Flame Voxel Cubes!
+  const fireBreath = new THREE.Group();
+  fireBreath.position.set(0, -0.12, 1.45);
+  const flameCone = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 1.42, 6.8, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xF97316, transparent: true, opacity: 0.56, side: THREE.DoubleSide, depthWrite: false })
+  );
+  flameCone.rotation.x = Math.PI / 2 + 0.22;
+  flameCone.position.set(0, -0.75, 3.25);
+  const flameCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.72, 6.4, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+  );
+  flameCore.rotation.x = Math.PI / 2 + 0.22;
+  flameCore.position.set(0, -0.72, 3.10);
+  fireBreath.add(flameCone, flameCore);
+  const fireCubes = [];
+  const fMats = [
+    new THREE.MeshBasicMaterial({ color: 0xFEF08A }),
+    new THREE.MeshBasicMaterial({ color: 0xF97316 }),
+    new THREE.MeshBasicMaterial({ color: 0xEF4444 })
+  ];
+  for (let i = 0; i < 24; i++) {
+    const sz = 0.24 + hash(i * 19) * 0.34;
+    const fc = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), fMats[i % 3]);
+    fc.userData = { spd: 5.5 + hash(i * 7) * 5.0, off: hash(i * 13) * 6.5, spreadX: (hash(i * 29) - 0.5) * 1.4, spreadY: (hash(i * 31) - 0.5) * 1.1 };
+    fireBreath.add(fc); fireCubes.push(fc);
+  }
+  fireBreath.visible = false;
+  headGroup.add(fireBreath);
+
+  body.add(headGroup);
+  g.add(body);
+
+  // Shatter Explosion Debris Pool (48 crimson, gold & glowing flame shards!)
+  const shards = [];
+  const shardGroup = new THREE.Group();
+  for (let i = 0; i < 48; i++) {
+    const sz = 0.24 + hash(i * 11) * 0.42;
+    const mat = i % 3 === 0 ? mGold : (i % 4 === 0 ? mCore : (i % 2 ? mCrimson : mDarkRed));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), mat);
+    m.userData = {
+      ox: (hash(i * 3) - 0.5) * 4.4,
+      oy: 0.8 + hash(i * 7) * 3.8,
+      oz: (hash(i * 13) - 0.5) * 3.0,
+      vx: (hash(i * 17) - 0.5) * 11.5,
+      vy: 2.2 + hash(i * 19) * 8.5,
+      vz: (hash(i * 23) - 0.5) * 9.5,
+      rx: (hash(i * 29) - 0.5) * 11,
+      ry: (hash(i * 31) - 0.5) * 11
+    };
+    shardGroup.add(m); shards.push(m);
+  }
+  shardGroup.visible = false;
+  g.add(shardGroup);
+
+  g.userData = { body, wingL, wingR, headGroup, jawGroup, mouthCore, fireBreath, fireCubes, shardGroup, shards };
+  return g;
+}
+
+// --- FLOATING 3D ELEMENTAL FIRE BULLET CRYSTAL (DRAGON LOOT DROP!) ---
+function createFireCrystal() {
+  const g = new THREE.Group();
+  const mGold = new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xF59E0B, emissiveIntensity: 2.2, metalness: 0.5, roughness: 0.25 });
+  const mCore = new THREE.MeshBasicMaterial({ color: 0xFEF08A });
+  const mHalo = new THREE.MeshBasicMaterial({ color: 0xF97316, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
+
+  const casing = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.52, 0.26), mGold);
+  const tip    = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.18), mCore);
+  tip.position.y = 0.36;
+  const ring   = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.68), mHalo);
+  const pl     = new THREE.PointLight(0xFF7B00, 10, 7, 1.4);
+  g.add(casing, tip, ring, pl);
+
+  const sparks = [];
+  const sMat = new THREE.MeshBasicMaterial({ color: 0xFDE047 });
+  for (let i = 0; i < 12; i++) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), sMat);
+    sp.userData = { ang: (i / 12) * Math.PI * 2, rad: 0.42 + hash(i * 7) * 0.35, yOff: (hash(i * 11) - 0.5) * 0.75 };
+    g.add(sp); sparks.push(sp);
+  }
+  g.userData = { ring, sparks };
+  return g;
+}
+
+// --- 3D FLOATING HOLOGRAPHIC STATUS PANEL (EXACT SIGNATURE OF REFERENCE VIDEOS!) ---
+function createStatusPanel3D(cfg) {
+  const g = new THREE.Group();
+  const pw = cfg.w || 2.1, ph = cfg.h || 2.55;
+  const cv = document.createElement('canvas');
+  cv.width = 640; cv.height = 760;
+  const c = cv.getContext('2d');
+
+  // Deep obsidian RPG window background
+  c.fillStyle = '#0B101E';
+  c.fillRect(0, 0, 640, 760);
+  // Subtle scanlines
+  c.fillStyle = 'rgba(255,255,255,0.025)';
+  for (let y = 0; y < 760; y += 8) c.fillRect(0, y, 640, 3);
+
+  // Header "STATUS" + cream divider bar
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#F8F4E6'; c.font = '900 44px "Segoe UI", "Arial Black", sans-serif';
+  c.fillText(cfg.header || 'STATUS', 320, 72);
+  c.fillStyle = '#F3E8C8'; c.fillRect(46, 118, 548, 8);
+
+  // Rows
+  c.textAlign = 'left';
+  let ry = 195;
+  for (const row of (cfg.rows || [])) {
+    c.fillStyle = '#CBD5E1'; c.font = '800 32px "Segoe UI", Arial, sans-serif';
+    c.fillText(row.label, 54, ry);
+    c.fillStyle = row.color || '#FFFFFF';
+    c.font = row.big ? '900 62px "Segoe UI", "Arial Black", sans-serif' : '900 42px "Segoe UI", "Arial Black", sans-serif';
+    if (row.glow) { c.shadowColor = row.color || '#EF4444'; c.shadowBlur = 22; }
+    c.fillText(row.value, 54, ry + (row.big ? 58 : 48), 530);
+    c.shadowBlur = 0;
+    ry += row.big ? 135 : 112;
+  }
+
+  // Big Rank Stamp in bottom-right / bottom-center!
+  if (cfg.rank) {
+    c.fillStyle = '#F3E8C8'; c.fillRect(46, 560, 548, 6);
+    c.textAlign = 'center';
+    c.fillStyle = '#94A3B8'; c.font = '800 30px "Segoe UI", Arial, sans-serif';
+    c.fillText(cfg.rankLabel || 'NÍVEL DE CLASSE', 320, 608);
+    c.shadowColor = cfg.rankColor || '#FACC15'; c.shadowBlur = 28;
+    c.fillStyle = cfg.rankColor || '#FACC15';
+    c.font = '900 104px "Segoe UI", "Arial Black", sans-serif';
+    c.fillText(cfg.rank, 320, 690);
+    c.shadowBlur = 0;
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(pw, ph),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.96, side: THREE.DoubleSide })
+  );
+  g.add(screen);
+
+  // Thick 3D Cream-Gold Beveled Frame + Corner Brackets (just like reference!)
+  const fMat = new THREE.MeshStandardMaterial({ color: 0xF3E8C8, emissive: 0xD4B978, emissiveIntensity: 0.35, roughness: 0.4 });
+  const th = 0.08;
+  const topB = new THREE.Mesh(new THREE.BoxGeometry(pw + th * 2, th, th), fMat); topB.position.y = ph / 2 + th / 2;
+  const botB = new THREE.Mesh(new THREE.BoxGeometry(pw + th * 2, th, th), fMat); botB.position.y = -ph / 2 - th / 2;
+  const lefB = new THREE.Mesh(new THREE.BoxGeometry(th, ph + th * 2, th), fMat); lefB.position.x = -pw / 2 - th / 2;
+  const rigB = new THREE.Mesh(new THREE.BoxGeometry(th, ph + th * 2, th), fMat); rigB.position.x = pw / 2 + th / 2;
+  g.add(topB, botB, lefB, rigB);
+  // Corner knobs
+  for (const [cx, cy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const kn = new THREE.Mesh(new THREE.BoxGeometry(th * 1.7, th * 1.7, th * 1.4), fMat);
+    kn.position.set(cx * (pw / 2 + th / 2), cy * (ph / 2 + th / 2), 0);
+    g.add(kn);
+  }
+  return g;
+}
+
+// --- 3D VERTICAL MAGIC BLESSING PILLAR + RISING VOXEL CUBES ---
+function createMagicPillar(colorHex, x = 0, z = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const col = new THREE.Color(colorHex);
+  const outer = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.15, 1.35, 16, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+  );
+  outer.position.y = 8;
+  const inner = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.72, 16, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+  );
+  inner.position.y = 8;
+  const baseRing = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.08, 2.6),
+    new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.75 })
+  );
+  baseRing.position.y = 0.05;
+  g.add(outer, inner, baseRing);
+
+  const cubes = [];
+  const cMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.8 });
+  for (let i = 0; i < 24; i++) {
+    const sz = 0.16 + hash(i * 13) * 0.24;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), cMat);
+    m.userData = { ang: hash(i * 7) * Math.PI * 2, rad: 0.55 + hash(i * 11) * 0.95, spd: 2.2 + hash(i * 19) * 3.0, off: hash(i * 23) * 10 };
+    g.add(m); cubes.push(m);
+  }
+  g.userData = { cubes, outer, inner };
+  return g;
+}
+
+// --- BUILD 3D WORLDS (PLAZA / TEMPLE, DUNGEON, SKY BEAM) ---
+const WORLD_CACHE = {};
+
+function addVoxelBlock(group, type, x, y, z, sx = 1, sy = 1, sz = 1, cast = true) {
+  const m = new THREE.Mesh(BOX_GEO, getBlockMat(type));
+  m.position.set(x, y, z);
+  m.scale.set(sx, sy, sz);
+  m.castShadow = cast;
+  m.receiveShadow = true;
+  group.add(m);
+  return m;
+}
+
+function getWorld(name) {
+  if (WORLD_CACHE[name]) return WORLD_CACHE[name];
+  const g = new THREE.Group();
+
+  if (name === 'voxel_plaza') {
+    // Daylight medieval town square + grand Blessing Temple!
+    getBlockMat('grass'); // ensure grass_top texture is initialized!
+    const grassTex = TEX_CACHE['grass_top'].clone();
+    grassTex.needsUpdate = true; grassTex.repeat.set(30, 30);
+    const grassFloor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92 }));
+    grassFloor.rotation.x = -Math.PI / 2; grassFloor.receiveShadow = true; g.add(grassFloor);
+
+    // Cobblestone plaza tiles in center!
+    for (let x = -5; x <= 5; x++) {
+      for (let z = -6; z <= 6; z++) {
+        addVoxelBlock(g, 'cobble', x, -0.48, z, 1, 1, 1, false);
+      }
+    }
+    // Red ceremonial carpet leading to Temple!
+    for (let z = -5; z <= 3; z++) {
+      addVoxelBlock(g, 'red_carpet', 0, 0.03, z, 2.2, 0.06, 1, false);
+    }
+
+    // Grand Marble & Gold Blessing Temple at z = -7..-13!
+    addVoxelBlock(g, 'marble', 0, 0.35, -7.5, 11, 0.7, 5, true);
+    addVoxelBlock(g, 'marble', 0, 0.85, -8.8, 10, 0.7, 3.6, true);
+    addVoxelBlock(g, 'red_carpet', 0, 0.73, -6.5, 2.4, 0.08, 2.2, false);
+    // 4 Tall Marble Columns + Golden Pediment Roof!
+    for (const cx of [-4, -1.8, 1.8, 4]) {
+      addVoxelBlock(g, 'marble', cx, 3.6, -7.2, 0.9, 5.2, 0.9, true);
+      addVoxelBlock(g, 'gold',   cx, 6.4, -7.2, 1.05, 0.45, 1.05, true);
+    }
+    addVoxelBlock(g, 'marble', 0, 7.0, -7.8, 10.6, 0.9, 2.4, true);
+    addVoxelBlock(g, 'gold',   0, 7.9, -7.8, 7.4,  0.9, 2.4, true);
+    addVoxelBlock(g, 'gold',   0, 8.8, -7.8, 3.8,  0.9, 2.4, true);
+    addVoxelBlock(g, 'marble', 0, 3.8, -9.8, 9.2,  5.8, 1.0, true);
+
+    // Medieval Brick-Roof Half-Timber Houses on Left & Right!
+    for (const side of [-1, 1]) {
+      const hx = side * 7.8, hz = -1.5;
+      addVoxelBlock(g, 'plaster', hx, 2.2, hz, 4.4, 4.4, 5.2, true);
+      for (const ox of [-2.1, 2.1]) for (const oz of [-2.5, 2.5]) {
+        addVoxelBlock(g, 'oak_log', hx + ox, 2.2, hz + oz, 0.45, 4.5, 0.45, true);
+      }
+      addVoxelBlock(g, 'brick_roof', hx, 4.8, hz, 5.2, 0.8, 5.8, true);
+      addVoxelBlock(g, 'brick_roof', hx, 5.6, hz, 3.6, 0.8, 5.8, true);
+      addVoxelBlock(g, 'brick_roof', hx, 6.4, hz, 1.8, 0.8, 5.8, true);
+    }
+
+    // Cherry Blossom & Green Oak Voxel Trees!
+    const trees = [[-5.6, -5.2, 'leaves_cherry'], [5.6, -5.2, 'leaves_cherry'], [-6.5, 4.5, 'leaves_green'], [6.5, 4.5, 'leaves_green']];
+    for (const [tx, tz, ltype] of trees) {
+      addVoxelBlock(g, 'oak_log', tx, 1.4, tz, 0.7, 2.8, 0.7, true);
+      addVoxelBlock(g, ltype, tx, 3.2, tz, 2.6, 1.6, 2.6, true);
+      addVoxelBlock(g, ltype, tx, 4.3, tz, 1.6, 1.0, 1.6, true);
+    }
+
+    // Floating Voxel Clouds in sky!
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.92 });
+    for (const [cx, cy, cz, cw, cd] of [[-7, 13, -16, 4.5, 2.2], [4, 15, -18, 5.5, 2.5], [10, 12, -14, 3.6, 2.0], [-2, 16, -24, 6.0, 2.8]]) {
+      const cl = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.65, cd), cloudMat);
+      cl.position.set(cx, cy, cz); g.add(cl);
+    }
+  } else if (name === 'voxel_dungeon') {
+    // Dark Obsidian & Mossy Stone Forbidden Dungeon with Flickering Wall Torches!
+    for (let x = -6; x <= 6; x++) {
+      for (let z = -10; z <= 6; z++) {
+        addVoxelBlock(g, (Math.abs(x) <= 2) ? 'obsidian' : 'mossy_brick', x, -0.5, z, 1, 1, 1, false);
+      }
+    }
+    // Towering Dungeon Walls + Broken Vaulted Pillars
+    addVoxelBlock(g, 'stone_brick', -6.5, 4.5, -2, 1.2, 10, 18, false);
+    addVoxelBlock(g, 'stone_brick',  6.5, 4.5, -2, 1.2, 10, 18, false);
+    addVoxelBlock(g, 'obsidian',     0,   4.5, -10.5, 14, 10, 1.2, false);
+    // Ceiling with skylight gap
+    addVoxelBlock(g, 'stone_brick', -4.2, 9.5, -2, 6, 1.2, 18, false);
+    addVoxelBlock(g, 'stone_brick',  4.2, 9.5, -2, 6, 1.2, 18, false);
+
+    const torchLights = [];
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xFDE047 });
+    const emberMat = new THREE.MeshBasicMaterial({ color: 0xF97316 });
+    for (const tz of [-7, -2, 3]) {
+      for (const side of [-1, 1]) {
+        const px = side * 4.4;
+        addVoxelBlock(g, 'mossy_brick', px, 4.5, tz, 1.3, 9.2, 1.3, true);
+        // Wall Torch + Warm Orange Flame + PointLight!
+        const tx = px - side * 0.78;
+        const stick = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 0.14), getBlockMat('oak_log'));
+        stick.position.set(tx, 2.75, tz); stick.rotation.z = side * 0.25; g.add(stick);
+        const flame = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.24, 0.20), flameMat);
+        flame.position.set(tx - side * 0.06, 3.08, tz); g.add(flame);
+        const halo = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), emberMat);
+        halo.material.transparent = true; halo.material.opacity = 0.45;
+        halo.position.copy(flame.position); g.add(halo);
+        if (tz !== 3) {
+          const pl = new THREE.PointLight(0xFF8C2A, 9.5, 13, 1.5);
+          pl.position.set(tx - side * 0.25, 3.15, tz);
+          g.add(pl);
+          torchLights.push(pl);
+        }
+      }
+    }
+    g.userData.torchLights = torchLights;
+  } else if (name === 'voxel_sky_beam') {
+    // Nighttime Town Silhouettes gazing up at the giant Cyan-Gold Plasma Beam!
+    for (let x = -6; x <= 6; x++) {
+      for (let z = -6; z <= 5; z++) addVoxelBlock(g, 'cobble', x, -0.5, z, 1, 1, 1, false);
+    }
+    for (const side of [-1, 1]) {
+      addVoxelBlock(g, 'plaster', side * 6.5, 2.2, -2, 4.2, 4.4, 5.0, true);
+      addVoxelBlock(g, 'brick_roof', side * 6.5, 4.8, -2, 4.8, 1.2, 5.4, true);
+    }
+    // Massive Distant Plasma Beam Piercing the Night Sky!
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 1.6, 36, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+    );
+    beam.position.set(0, 16, -15); g.add(beam);
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.65, 36, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.92, side: THREE.DoubleSide })
+    );
+    core.position.set(0, 16, -15); g.add(core);
+    // Twinkling Voxel Stars!
+    const starMat = new THREE.MeshBasicMaterial({ color: 0xFEF08A });
+    for (let i = 0; i < 45; i++) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), starMat);
+      st.position.set((hash(i * 11) - 0.5) * 32, 8 + hash(i * 17) * 18, -22 - hash(i * 5) * 10);
+      g.add(st);
+    }
+  } else if (name === 'voxel_volcano') {
+    // Volcanic Ash Mountain Crater with Glowing Molten Lava Channels, Basalt Spires & Rising Embers!
+    for (let x = -7; x <= 7; x++) {
+      for (let z = -12; z <= 6; z++) {
+        const isLava = Math.abs(x) === 5 || Math.abs(x) === 6 || (z <= -10 && Math.abs(x) <= 4);
+        addVoxelBlock(g, isLava ? 'lava' : 'basalt', x, isLava ? -0.58 : -0.5, z, 1, 1, 1, false);
+      }
+    }
+    // Jagged Volcanic Basalt Spires around Crater Perimeter
+    const spires = [
+      [-7.5, 4.2, -9.5, 2.6, 8.6, 3.0], [7.5, 4.5, -9.0, 2.8, 9.2, 3.0],
+      [-7.2, 2.8, -3.0, 2.2, 5.8, 2.6], [7.2, 3.0, -3.5, 2.4, 6.2, 2.6],
+      [-5.8, 2.2, -13.0, 4.2, 5.2, 2.4], [5.8, 2.6, -13.0, 4.2, 6.0, 2.4],
+      [0.0,  3.8, -14.5, 7.6, 8.4, 2.6],
+      [-3.5, 1.0, -11.0, 1.8, 2.2, 1.8], [3.5, 1.2, -11.0, 1.8, 2.6, 1.8]
+    ];
+    for (const [sx, sy, sz, w, h, d] of spires) addVoxelBlock(g, 'basalt', sx, sy, sz, w, h, d, true);
+
+    // Midground Cover Boulder (for dramatic rock-peeking reveal!)
+    addVoxelBlock(g, 'basalt', 2.45, 0.85, -1.65, 1.55, 1.75, 1.35, true);
+    addVoxelBlock(g, 'basalt', 2.95, 0.50, -1.25, 1.05, 1.05, 1.05, true);
+
+    // Warm Molten Lava PointLights
+    const lavaLights = [];
+    for (const [lx, ly, lz] of [[-5.0, 1.6, -5.0], [5.0, 1.6, -5.0], [0.0, 1.8, -10.5]]) {
+      const pl = new THREE.PointLight(0xFF5A1F, 12.0, 16, 1.4);
+      pl.position.set(lx, ly, lz); g.add(pl); lavaLights.push(pl);
+    }
+    g.userData.lavaLights = lavaLights;
+
+    // 38 Rising Glowing Volcanic Embers!
+    const embers = [];
+    const eMat1 = new THREE.MeshBasicMaterial({ color: 0xFACC15 });
+    const eMat2 = new THREE.MeshBasicMaterial({ color: 0xF97316 });
+    for (let i = 0; i < 38; i++) {
+      const sz = 0.08 + hash(i * 17) * 0.14;
+      const em = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), i % 2 ? eMat1 : eMat2);
+      em.userData = {
+        bx: (hash(i * 11) - 0.5) * 14,
+        bz: -11 + hash(i * 13) * 16,
+        spd: 1.0 + hash(i * 23) * 2.2,
+        off: hash(i * 29) * 11
+      };
+      g.add(em); embers.push(em);
+    }
+    g.userData.embers = embers;
+  }
+
+  WORLD_CACHE[name] = g;
+  return g;
+}
+
+// --- SCENE LIGHTING RIG ---
+const hemiLight = new THREE.HemisphereLight(0xBFE3FF, 0x3A4F2C, 0.95);
+const sunLight  = new THREE.DirectionalLight(0xFFF3D6, 1.85);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 1024; sunLight.shadow.mapSize.height = 1024;
+sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 45;
+sunLight.shadow.camera.left = -12; sunLight.shadow.camera.right = 12;
+sunLight.shadow.camera.top = 12; sunLight.shadow.camera.bottom = -12;
+scene.add(hemiLight, sunLight);
+
+const dynamicGroup = new THREE.Group();
+scene.add(dynamicGroup);
+let activeWorldObj = null;
+let lastSceneKey = '';
+let sceneActors = {};
+
+function clearDynamic() {
+  while (dynamicGroup.children.length) dynamicGroup.remove(dynamicGroup.children[0]);
+  sceneActors = {};
+}
+
+// --- 2D OVERLAY: SUB-VOXEL CAPTIONS, FPS TACTICAL SCOPE, EP TAG, CHOICE CARDS ---
+function drawSubVoxel(c, project, t) {
+  const groups = project.captionGroups || [];
+  const g = groups.find(gr => t >= gr.s && t <= gr.e);
+  if (!g || !g.words || !g.words.length) return;
+
+  const entryU = clamp((t - g.s) / 0.10);
+  const pop = lerp(0.92, 1.0, crvOvershoot(entryU));
+  const fullText = g.words.map(w => w.display).join(' ');
+
+  c.save();
+  c.translate(W / 2, H * 0.69);
+  c.scale(pop, pop);
+  c.font = '900 72px "Segoe UI", "Arial Black", sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineJoin = 'round'; c.miterLimit = 2;
+
+  const tw = c.measureText(fullText).width;
+  const maxW = W - 110;
+  if (tw > maxW) c.scale(maxW / tw, maxW / tw);
+
+  // Exact SUB-VOXEL look from reference videos: pure crisp WHITE + thick solid BLACK stroke!
+  c.shadowColor = 'rgba(0,0,0,0.72)'; c.shadowBlur = 12; c.shadowOffsetY = 5;
+  c.strokeStyle = '#000000'; c.lineWidth = 18;
+  c.strokeText(fullText, 0, 0);
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+  c.fillStyle = g.isQuote ? '#FEF08A' : '#FFFFFF';
+  c.fillText(fullText, 0, 0);
+  c.restore();
+}
+
+function drawFpsScopeHud(c, cfg, u, t) {
+  c.save();
+  // Darkened tactical vignette ring
+  const vg = c.createRadialGradient(W / 2, H * 0.44, 240, W / 2, H * 0.44, 960);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(0.75, 'rgba(6,12,24,0.38)');
+  vg.addColorStop(1, 'rgba(2,6,14,0.88)');
+  c.fillStyle = vg; c.fillRect(0, 0, W, H);
+
+  const locked = u >= 0.32;
+  const isBlocked = !!cfg.blocked;
+  const col = locked ? (isBlocked ? '#F59E0B' : '#EF4444') : '#38BDF8';
+  const cx = W / 2, cy = H * 0.44;
+  const lockScale = locked ? lerp(1.35, 1.0, crvOvershoot(clamp((u - 0.32) * 4))) : (1.12 + Math.sin(t * 8) * 0.04);
+
+  c.save(); c.translate(cx, cy); c.scale(lockScale, lockScale);
+  // Outer segmented sniper reticle ring
+  c.strokeStyle = col; c.lineWidth = 6;
+  c.beginPath(); c.arc(0, 0, 250, 0.2, 1.35); c.stroke();
+  c.beginPath(); c.arc(0, 0, 250, 1.78, 2.94); c.stroke();
+  c.beginPath(); c.arc(0, 0, 250, 3.34, 4.50); c.stroke();
+  c.beginPath(); c.arc(0, 0, 250, 4.92, 6.08); c.stroke();
+  // Crosshair ticks
+  c.lineWidth = 4;
+  c.beginPath();
+  c.moveTo(-340, 0); c.lineTo(-44, 0); c.moveTo(44, 0); c.lineTo(340, 0);
+  c.moveTo(0, -340); c.lineTo(0, -44); c.moveTo(0, 44); c.lineTo(0, 340);
+  c.stroke();
+  // Center indicator: X if armored/blocked, red dot if critical target!
+  if (locked && isBlocked) {
+    c.strokeStyle = '#FDE047'; c.lineWidth = 12;
+    c.beginPath(); c.moveTo(-48, -48); c.lineTo(48, 48); c.moveTo(48, -48); c.lineTo(-48, 48); c.stroke();
+  } else {
+    c.fillStyle = '#EF4444';
+    c.beginPath(); c.arc(0, 0, 11, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+
+  // Top Tactical Lock Banner
+  c.fillStyle = locked ? (isBlocked ? 'rgba(180,83,9,0.94)' : 'rgba(220,38,38,0.92)') : 'rgba(15,23,42,0.85)';
+  c.strokeStyle = locked ? '#FDE047' : '#38BDF8'; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(W / 2 - 335, 220, 670, 84, 18); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 37px "Consolas", monospace';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  const lockTxt = cfg.topLockText || (isBlocked ? 'ESCAMA BLINDADA • DANO 0%' : 'ALVO TRAVADO • CRÍTICO x999');
+  const waitTxt = cfg.topWaitText || 'MODO FPS • MIRANDO...';
+  c.fillText(locked ? lockTxt : waitTxt, W / 2, 263, 620);
+
+  // Bottom Ammo Counter Pill
+  c.fillStyle = 'rgba(15,23,42,0.88)'; c.strokeStyle = isBlocked && locked ? '#F59E0B' : '#38BDF8'; c.lineWidth = 5;
+  c.beginPath(); c.roundRect(W / 2 - 255, 1105, 510, 72, 16); c.fill(); c.stroke();
+  c.fillStyle = '#FDE047'; c.font = '900 34px "Consolas", monospace';
+  c.fillText(cfg.ammoText || 'MUNIÇÃO: 6 / 6  •  SSS', W / 2, 1142, 470);
+  c.restore();
+}
+
+function drawVoteWinnerBanner(c, cfg, u, t) {
+  const sc = crvOvershoot(clamp(u * 3.4));
+  const pulse = 1 + Math.sin(t * 10) * 0.025;
+  c.save();
+  c.translate(W / 2, 345);
+  c.scale(sc, sc);
+
+  // Main Winner Card
+  c.shadowColor = 'rgba(0,0,0,0.62)'; c.shadowBlur = 22; c.shadowOffsetY = 10;
+  c.fillStyle = 'rgba(15,23,42,0.95)';
+  c.strokeStyle = '#FACC15'; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-430, -84, 860, 178, 30); c.fill(); c.stroke();
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+
+  // Top Green Ribbon Pill: "RESULTADO DA VOTAÇÃO • EP. 01"
+  c.fillStyle = '#16A34A'; c.strokeStyle = '#FDE047'; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(-295, -122, 590, 62, 31); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 30px "Segoe UI", "Arial Black", sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(cfg.badge || 'VOTAÇÃO DA GALERA • VENCEU!', 0, -90, 540);
+
+  // Left Choice Key Circle (e.g. "B")
+  c.save(); c.translate(-328, 12); c.scale(pulse, pulse);
+  c.fillStyle = cfg.keyBg || '#DC2626'; c.strokeStyle = '#FDE047'; c.lineWidth = 8;
+  c.beginPath(); c.arc(0, 0, 56, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 66px "Segoe UI", "Arial Black", sans-serif';
+  c.fillText(cfg.key || 'B', 0, 4);
+  c.restore();
+
+  // Subtitle + Huge Choice Title
+  c.textAlign = 'left';
+  c.fillStyle = '#FDE047'; c.font = '900 30px "Segoe UI", Arial, sans-serif';
+  c.fillText(cfg.subtitle || 'VOCÊS ESCOLHERAM:', -246, -24, 635);
+  c.fillStyle = '#FFFFFF'; c.font = '900 54px "Segoe UI", "Arial Black", sans-serif';
+  c.fillText(cfg.choice || 'CAÇAR O DRAGÃO!', -246, 36, 635);
+  c.restore();
+}
+
+function drawEpTag(c, label) {
+  c.save();
+  c.font = '900 30px "Segoe UI", Arial, sans-serif';
+  const tw = Math.ceil(c.measureText(label).width) + 52;
+  c.fillStyle = 'rgba(11,16,30,0.90)'; c.strokeStyle = '#38BDF8'; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(W - tw - 40, 70, tw, 62, 16); c.fill(); c.stroke();
+  c.fillStyle = '#38BDF8'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(label, W - tw / 2 - 40, 102);
+  c.restore();
+}
+
+function drawChoiceCards(c, cfg, u, t) {
+  const sc = crvOvershoot(clamp(u * 2.8));
+  c.save();
+  c.save(); c.translate(W / 2, 290); c.scale(sc, sc);
+  c.fillStyle = 'rgba(11,16,30,0.94)'; c.strokeStyle = '#FACC15'; c.lineWidth = 9;
+  c.beginPath(); c.roundRect(-390, -54, 780, 108, 24); c.fill(); c.stroke();
+  c.fillStyle = '#FDE047'; c.font = '900 46px "Segoe UI", Arial, sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(cfg.title || 'VOCÊ ESCOLHE O EP. 02!', 0, 2, 720);
+  c.restore();
+
+  const cards = [
+    { key: 'A', label: cfg.a, y: 475, bg: '#2563EB', badge: '#FACC15', delay: 0.06 },
+    { key: 'B', label: cfg.b, y: 660, bg: '#DC2626', badge: '#FDE047', delay: 0.22 }
+  ];
+  for (const cd of cards) {
+    const cu = clamp((u - cd.delay) * 2.8);
+    const csc = crvOvershoot(cu);
+    if (cu <= 0) continue;
+    c.save(); c.translate(W / 2, cd.y); c.scale(csc, csc);
+    c.shadowColor = 'rgba(0,0,0,0.52)'; c.shadowBlur = 16; c.shadowOffsetY = 8;
+    c.fillStyle = cd.bg; c.strokeStyle = '#FFFFFF'; c.lineWidth = 9;
+    c.beginPath(); c.roundRect(-410, -70, 820, 140, 28); c.fill(); c.stroke();
+    c.shadowBlur = 0; c.shadowOffsetY = 0;
+    c.fillStyle = cd.badge; c.strokeStyle = '#18181F'; c.lineWidth = 7;
+    c.beginPath(); c.arc(-320, 0, 48, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#18181F'; c.font = '900 60px "Segoe UI", Arial, sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(cd.key, -320, 4);
+    c.fillStyle = '#FFFFFF'; c.font = '900 48px "Segoe UI", Arial, sans-serif';
+    c.textAlign = 'left';
+    c.fillText(cd.label, -245, 3, 620);
+    c.restore();
+  }
+  c.restore();
+}
+
+// --- SCENE SETUP & PER-FRAME 3D RENDERER ---
+function setupSceneObjects(spec, sceneIdx) {
+  const key = `${sceneIdx}_${spec.world}_${JSON.stringify(spec.chars || [])}_${JSON.stringify(spec.status3D || null)}_${!!spec.boss}_${JSON.stringify(spec.dragon || null)}_${JSON.stringify(spec.fireCrystal || null)}`;
+  if (key === lastSceneKey) return;
+  lastSceneKey = key;
+
+  // Swap 3D World
+  if (activeWorldObj) scene.remove(activeWorldObj);
+  const wName = spec.world || 'voxel_plaza';
+  activeWorldObj = getWorld(wName);
+  scene.add(activeWorldObj);
+
+  // World Sky, Fog & Lighting!
+  if (wName === 'voxel_dungeon') {
+    scene.background = new THREE.Color(0x090D18);
+    scene.fog = new THREE.FogExp2(0x0A0F1E, 0.048);
+    hemiLight.color.setHex(0x64748B); hemiLight.groundColor.setHex(0x1E162B); hemiLight.intensity = 0.85;
+    sunLight.color.setHex(0xFFE4B8); sunLight.intensity = 1.15; sunLight.position.set(2, 10, 8);
+  } else if (wName === 'voxel_sky_beam') {
+    scene.background = new THREE.Color(0x070E20);
+    scene.fog = new THREE.FogExp2(0x081126, 0.025);
+    hemiLight.color.setHex(0x93C5FD); hemiLight.groundColor.setHex(0x1E293B); hemiLight.intensity = 0.95;
+    sunLight.color.setHex(0xFFEAD2); sunLight.intensity = 1.25; sunLight.position.set(3, 12, 8);
+  } else if (wName === 'voxel_volcano') {
+    scene.background = new THREE.Color(0x280B0B);
+    scene.fog = new THREE.FogExp2(0x2B0E0C, 0.030);
+    hemiLight.color.setHex(0xFDBA74); hemiLight.groundColor.setHex(0x7C2D12); hemiLight.intensity = 1.05;
+    sunLight.color.setHex(0xFFE6C8); sunLight.intensity = 1.50; sunLight.position.set(3, 12, 9);
+  } else {
+    scene.background = new THREE.Color(0x74B9FF);
+    scene.fog = new THREE.Fog(0x9ED2FF, 18, 52);
+    hemiLight.color.setHex(0xD6EEFF); hemiLight.groundColor.setHex(0x4A6B38); hemiLight.intensity = 1.05;
+    sunLight.color.setHex(0xFFF2D0); sunLight.intensity = 1.95; sunLight.position.set(8, 16, 10);
+  }
+
+  clearDynamic();
+
+  // Characters
+  sceneActors.chars = [];
+  for (const cs of (spec.chars || [])) {
+    const ch = createVoxelChar(cs);
+    ch.position.set(cs.x || 0, cs.y || 0, cs.z || 0);
+    ch.rotation.y = cs.rotY || 0;
+    if (cs.scale) ch.scale.setScalar(cs.scale);
+    dynamicGroup.add(ch);
+    sceneActors.chars.push({ obj: ch, spec: cs });
+  }
+
+  // Boss Golem
+  if (spec.boss) {
+    const boss = createBossGolem();
+    boss.position.set(spec.boss.x || 0, spec.boss.y || 0, spec.boss.z || -5.5);
+    boss.rotation.y = spec.boss.rotY || 0;
+    dynamicGroup.add(boss);
+    sceneActors.boss = { obj: boss, spec: spec.boss };
+  }
+
+  // Boss Crimson Dragon (Rank SS!)
+  if (spec.dragon) {
+    const dr = createCrimsonDragon();
+    dr.position.set(spec.dragon.x || 0, spec.dragon.y || 0, spec.dragon.z || -5.5);
+    dr.rotation.y = spec.dragon.rotY || 0;
+    if (spec.dragon.scale) dr.scale.setScalar(spec.dragon.scale);
+    dynamicGroup.add(dr);
+    sceneActors.dragon = { obj: dr, spec: spec.dragon };
+  }
+
+  // Floating Elemental Fire Bullet Crystal!
+  if (spec.fireCrystal) {
+    const fc = createFireCrystal();
+    fc.position.set(spec.fireCrystal.x ?? 0, spec.fireCrystal.y ?? 1.75, spec.fireCrystal.z ?? 0);
+    if (spec.fireCrystal.scale) fc.scale.setScalar(spec.fireCrystal.scale);
+    dynamicGroup.add(fc);
+    sceneActors.fireCrystal = { obj: fc, baseY: fc.position.y, spec: spec.fireCrystal };
+  }
+
+  // Magic Pillars
+  sceneActors.pillars = [];
+  for (const p of (spec.pillars || [])) {
+    const pil = createMagicPillar(p.color || '#F97316', p.x || 0, p.z || 0);
+    dynamicGroup.add(pil);
+    sceneActors.pillars.push(pil);
+  }
+
+  // Floating 3D Holographic STATUS Panel!
+  if (spec.status3D) {
+    const sp = createStatusPanel3D(spec.status3D);
+    sp.position.set(spec.status3D.x ?? 0, spec.status3D.y ?? 2.3, spec.status3D.z ?? 0);
+    sp.rotation.y = spec.status3D.rotY ?? 0;
+    dynamicGroup.add(sp);
+    sceneActors.status3D = { obj: sp, baseY: sp.position.y, spec: spec.status3D };
+  }
+
+  // 3D Plasma Sniper Shot Beam!
+  if (spec.plasmaShot) {
+    const beamG = new THREE.Group();
+    const glowCol = spec.plasmaShot.color ?? 0x38BDF8;
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xFFFFFF })
+    );
+    const glow = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 12, 10),
+      new THREE.MeshBasicMaterial({ color: glowCol, transparent: true, opacity: 0.68 })
+    );
+    core.rotation.x = Math.PI / 2; glow.rotation.x = Math.PI / 2;
+    beamG.add(core, glow);
+    beamG.position.set(spec.plasmaShot.x ?? 0.25, spec.plasmaShot.y ?? 2.4, spec.plasmaShot.z ?? -2.4);
+    beamG.rotation.x = spec.plasmaShot.pitch ?? 0.20;
+    dynamicGroup.add(beamG);
+    sceneActors.plasmaShot = beamG;
+  }
+}
+
+function render3DScene(spec, sceneIdx, u, t) {
+  setupSceneObjects(spec, sceneIdx);
+
+  // Flicker dungeon torches & volcano lava/embers
+  if (activeWorldObj && activeWorldObj.userData.torchLights) {
+    activeWorldObj.userData.torchLights.forEach((pl, i) => {
+      pl.intensity = 9.0 + Math.sin(t * 15 + i * 2.1) * 1.4;
+    });
+  }
+  if (activeWorldObj && activeWorldObj.userData.lavaLights) {
+    activeWorldObj.userData.lavaLights.forEach((pl, i) => {
+      pl.intensity = 11.5 + Math.sin(t * 9 + i * 1.9) * 2.2;
+    });
+  }
+  if (activeWorldObj && activeWorldObj.userData.embers) {
+    for (const em of activeWorldObj.userData.embers) {
+      const d = em.userData;
+      const yy = ((t * d.spd + d.off) % 10.5);
+      em.position.set(d.bx + Math.sin(t * 2.2 + d.off) * 0.45, yy, d.bz);
+      em.rotation.set(t * 3, t * 2, 0);
+    }
+  }
+
+  // Animate characters
+  for (const { obj, spec: cs } of (sceneActors.chars || [])) {
+    if (cs.fromZ !== undefined) obj.position.z = lerp(cs.fromZ, cs.toZ, crvSCurve(u));
+    if (cs.fromX !== undefined) obj.position.x = lerp(cs.fromX, cs.toX, crvSCurve(u));
+    poseVoxelChar(obj, cs.pose || 'idle', t, cs.headPitch || 0, cs.headYaw || 0);
+  }
+
+  // Animate Boss Golem (slamming or SHATTERING into flying 3D cubes!)
+  if (sceneActors.boss) {
+    const { obj, spec: bs } = sceneActors.boss;
+    const { body, shardGroup, shards } = obj.userData;
+    if (bs.shatterAt !== undefined && u >= bs.shatterAt) {
+      const su = clamp((u - bs.shatterAt) / (1 - bs.shatterAt + 0.001));
+      body.visible = false;
+      shardGroup.visible = true;
+      for (const s of shards) {
+        const d = s.userData;
+        s.position.set(d.ox + d.vx * su, Math.max(0.15, d.oy + d.vy * su - 5.2 * su * su), d.oz + d.vz * su);
+        s.rotation.set(d.rx * su, d.ry * su, d.rx * 0.5 * su);
+        const sc = Math.max(0.01, 1 - su * 0.65);
+        s.scale.setScalar(sc);
+      }
+    } else {
+      body.visible = true; shardGroup.visible = false;
+      body.position.y = Math.abs(Math.sin(t * 3.8)) * 0.16;
+    }
+  }
+
+  // Animate Boss Crimson Dragon (Flapping Wings, Descent Swoop, Open-Mouth Core, Fire Breath, Shatter!)
+  if (sceneActors.dragon) {
+    const { obj, spec: ds } = sceneActors.dragon;
+    const { body, wingL, wingR, headGroup, jawGroup, mouthCore, fireBreath, fireCubes, shardGroup, shards } = obj.userData;
+    if (ds.fromY !== undefined) obj.position.y = lerp(ds.fromY, ds.toY, crvSCurve(u));
+    if (ds.fromZ !== undefined) obj.position.z = lerp(ds.fromZ, ds.toZ, crvSCurve(u));
+
+    if (ds.shatterAt !== undefined && u >= ds.shatterAt) {
+      const su = clamp((u - ds.shatterAt) / (1 - ds.shatterAt + 0.001));
+      body.visible = false;
+      shardGroup.visible = true;
+      for (const s of shards) {
+        const d = s.userData;
+        s.position.set(d.ox + d.vx * su, Math.max(0.18, d.oy + d.vy * su - 5.5 * su * su), d.oz + d.vz * su);
+        s.rotation.set(d.rx * su, d.ry * su, d.rx * 0.6 * su);
+        s.scale.setScalar(Math.max(0.01, 1 - su * 0.62));
+      }
+    } else {
+      body.visible = true; shardGroup.visible = false;
+      const flap = Math.sin(t * (ds.flapSpeed || 5.4)) * (ds.flapAmp || 0.42);
+      wingL.rotation.z = flap;
+      wingR.rotation.z = -flap;
+      body.position.y = Math.sin(t * 2.8) * (ds.hover ? 0.28 : 0.10);
+      headGroup.rotation.x = ds.headPitch ?? (ds.breathing ? 0.16 : Math.sin(t * 2.2) * 0.06);
+
+      const openNow = !!ds.openMouth || !!ds.breathing;
+      jawGroup.rotation.x = openNow ? (0.76 + Math.sin(t * 14) * 0.05) : 0.08;
+      mouthCore.visible = openNow;
+      if (openNow) {
+        const pulse = 1.0 + Math.sin(t * 22) * 0.18;
+        mouthCore.scale.setScalar(pulse);
+      }
+      fireBreath.visible = !!ds.breathing;
+      if (ds.breathing) {
+        for (const fc of fireCubes) {
+          const d = fc.userData;
+          const prog = ((t * d.spd + d.off) % 6.2);
+          const frac = prog / 6.2;
+          fc.position.set(d.spreadX * frac, -0.22 * prog + d.spreadY * frac, prog);
+          fc.rotation.set(t * 8, t * 6, 0);
+          fc.scale.setScalar(lerp(0.65, 1.55, frac));
+        }
+      }
+    }
+  }
+
+  // Animate Floating Elemental Fire Bullet Crystal
+  if (sceneActors.fireCrystal) {
+    const { obj, baseY } = sceneActors.fireCrystal;
+    obj.position.y = baseY + Math.sin(t * 3.4) * 0.12;
+    obj.rotation.y = t * 2.4;
+    obj.userData.ring.rotation.x = t * 2.8;
+    for (const sp of obj.userData.sparks) {
+      const d = sp.userData;
+      const a = d.ang + t * 3.2;
+      sp.position.set(Math.cos(a) * d.rad, d.yOff + Math.sin(t * 4 + d.ang) * 0.14, Math.sin(a) * d.rad);
+    }
+  }
+
+  // Animate Magic Pillars rising voxel cubes
+  for (const pil of (sceneActors.pillars || [])) {
+    pil.userData.outer.rotation.y = t * 1.2;
+    for (const m of pil.userData.cubes) {
+      const d = m.userData;
+      const yy = ((t * d.spd + d.off) % 9.5);
+      const a = d.ang + t * 1.6;
+      m.position.set(Math.cos(a) * d.rad, yy, Math.sin(a) * d.rad);
+      m.rotation.set(t * 2, t * 2.5, 0);
+    }
+  }
+
+  // Animate Floating 3D STATUS Panel
+  if (sceneActors.status3D) {
+    const { obj, baseY } = sceneActors.status3D;
+    const sc = crvOvershoot(clamp(u * 3.5));
+    obj.scale.setScalar(Math.max(0.01, sc));
+    obj.position.y = baseY + Math.sin(t * 2.6) * 0.06;
+  }
+
+  // Animate Plasma Shot Beam (flashes on at fireAt!)
+  if (sceneActors.plasmaShot) {
+    const fireAt = spec.plasmaShot.fireAt ?? 0.35;
+    const active = u >= fireAt && u <= fireAt + 0.38;
+    sceneActors.plasmaShot.visible = active;
+    if (active) {
+      const pu = (u - fireAt) / 0.38;
+      const thick = lerp(1.8, 0.15, pu);
+      sceneActors.plasmaShot.scale.set(thick, thick, 1);
+    }
+  }
+
+  // 3D Camera Choreography (fromPos -> toPos, fromLook -> toLook + shake!)
+  const cam = spec.cam || {};
+  const cu = crvSCurve(u);
+  const fP = cam.from || [0, 1.8, 4.6];
+  const tP = cam.to   || fP;
+  const fL = cam.lookFrom || [0, 1.4, 0];
+  const tL = cam.lookTo   || fL;
+
+  let cx = lerp(fP[0], tP[0], cu), cy = lerp(fP[1], tP[1], cu), cz = lerp(fP[2], tP[2], cu);
+  if (cam.shake) {
+    const shT = cam.shakeAt !== undefined ? Math.max(0, u - cam.shakeAt) : u;
+    if (cam.shakeAt === undefined || u >= cam.shakeAt) {
+      cx += crvShake(shT, cam.shakeAmp || 0.14);
+      cy += crvShake(shT + 0.09, (cam.shakeAmp || 0.14) * 0.7);
+    }
+  }
+  camera.fov = cam.fov || 48;
+  camera.updateProjectionMatrix();
+  camera.position.set(cx, cy, cz);
+  camera.lookAt(lerp(fL[0], tL[0], cu), lerp(fL[1], tL[1], cu), lerp(fL[2], tL[2], cu));
+
+  renderer.render(scene, camera);
+
+  // --- 2D HUD LAYER ---
+  hctx.clearRect(0, 0, W, H);
+  // Subtle cinematic edge vignette
+  const vg = hctx.createRadialGradient(W / 2, H * 0.48, 340, W / 2, H * 0.48, 1260);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(5,8,18,0.34)');
+  hctx.fillStyle = vg; hctx.fillRect(0, 0, W, H);
+
+  if (spec.fpsScope) drawFpsScopeHud(hctx, spec.fpsScope, u, t);
+  if (spec.voteWinner) drawVoteWinnerBanner(hctx, spec.voteWinner, u, t);
+  if (spec.flashAt !== undefined && u >= spec.flashAt && u <= spec.flashAt + 0.22) {
+    const fa = 1 - (u - spec.flashAt) / 0.22;
+    hctx.fillStyle = `rgba(255,255,255,${(fa * 0.85).toFixed(2)})`;
+    hctx.fillRect(0, 0, W, H);
+  }
+  if (spec.choiceCards) drawChoiceCards(hctx, spec.choiceCards, u, t);
+  if (spec.epTag) drawEpTag(hctx, spec.epTag);
+}
+
+// --- EXPOSED RENDER HOOKS FOR PUPPETEER BUILDER ---
+window.__SET_PROJECT__ = (proj) => { PROJECT = proj; lastSceneKey = ''; };
+
+window.__RENDER_AT__ = (t) => {
+  if (!PROJECT) return;
+  const scenes = PROJECT.scenes;
+  let idx = scenes.findIndex(sc => t >= sc.s && t < sc.e);
+  if (idx < 0) idx = t <= 0 ? 0 : scenes.length - 1;
+  const sc = scenes[idx];
+  const u = clamp((t - sc.s) / Math.max(0.001, sc.e - sc.s));
+  render3DScene(sc.visual, idx, u, t);
+  drawSubVoxel(hctx, PROJECT, t);
+};
+
+// --- LIVE 3D VOXEL AUTO-COVER RENDERER (IG 9:16 w/ 3:4 grid-safe, TT 3:4, YT 9:16!) ---
+window.__RENDER_VOXEL_COVER__ = (spec, mode) => {
+  const isTT = mode === 'tiktok';
+  const isIG = mode === 'instagram';
+  const cw = 1080, ch = isTT ? 1440 : 1920;
+
+  // Render live 3D voxel cover scene onto WebGL renderer at exact cover resolution!
+  renderer.setSize(cw, ch, false);
+  camera.aspect = cw / ch;
+  camera.updateProjectionMatrix();
+  lastSceneKey = '';
+  const coverScene = isIG
+    ? { ...spec.scene3D, cam: { ...spec.scene3D.cam, from: [0.0, 1.95, 6.45], to: [0.0, 1.95, 6.45], fov: 52 } }
+    : spec.scene3D;
+  render3DScene(coverScene, 999, 0.72, 1.2);
+
+  // Composite WebGL 3D shot + high-CTR cover typography onto temporary canvas!
+  const out = document.createElement('canvas');
+  out.width = cw; out.height = ch;
+  const c = out.getContext('2d');
+  c.drawImage(glCanvas, 0, 0, cw, ch);
+
+  // Top & Bottom contrast gradients for razor-sharp viral typography
+  const tg = c.createLinearGradient(0, 0, 0, isTT ? 540 : 720);
+  tg.addColorStop(0, 'rgba(6,10,22,0.90)'); tg.addColorStop(1, 'rgba(6,10,22,0)');
+  c.fillStyle = tg; c.fillRect(0, 0, cw, isTT ? 540 : 720);
+
+  const bg = c.createLinearGradient(0, ch - 460, 0, ch);
+  bg.addColorStop(0, 'rgba(6,10,22,0)'); bg.addColorStop(1, 'rgba(6,10,22,0.90)');
+  c.fillStyle = bg; c.fillRect(0, ch - 460, cw, 460);
+
+  // Top Series Badge (for IG: safely inside y=240..1680 3:4 profile grid crop!)
+  const badgeY = isTT ? 58 : (isIG ? 276 : 165);
+  c.font = '900 36px "Segoe UI", "Arial Black", sans-serif';
+  const bw = Math.min(860, c.measureText(spec.topBadge.text).width + 80);
+  c.fillStyle = spec.topBadge.bg; c.strokeStyle = '#0F172A'; c.lineWidth = 9;
+  c.beginPath(); c.roundRect(cw / 2 - bw / 2, badgeY, bw, 72, 36); c.fill(); c.stroke();
+  c.fillStyle = spec.topBadge.fg; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(spec.topBadge.text, cw / 2, badgeY + 38, bw - 48);
+
+  // Giant 2-Line Impact Headline (strictly maxW <= 880px so ZERO horizontal crop ever!)
+  c.lineJoin = 'round'; c.miterLimit = 2;
+  const maxHeadW = isIG ? 880 : (cw - 110);
+  const drawBig = (txt, y, fill) => {
+    c.font = isIG ? '900 96px "Segoe UI", "Arial Black", sans-serif' : (isTT ? '900 102px "Segoe UI", "Arial Black", sans-serif' : '900 108px "Segoe UI", "Arial Black", sans-serif');
+    const tw = c.measureText(txt).width;
+    const sc = tw > maxHeadW ? maxHeadW / tw : 1;
+    c.save(); c.translate(cw / 2, y); c.scale(sc, sc);
+    c.shadowColor = 'rgba(0,0,0,0.88)'; c.shadowBlur = 18; c.shadowOffsetY = 10;
+    c.strokeStyle = '#0B0F1A'; c.lineWidth = 22; c.strokeText(txt, 0, 0);
+    c.shadowBlur = 0; c.shadowOffsetY = 0;
+    c.fillStyle = fill; c.fillText(txt, 0, 0);
+    c.restore();
+  };
+  drawBig(spec.line1, isTT ? 222 : (isIG ? 426 : 345), '#FFFFFF');
+  drawBig(spec.line2, isTT ? 336 : (isIG ? 534 : 470), spec.line2Color || '#38BDF8');
+
+  // Bottom Hook Pill (for IG: y=1520 sits cleanly inside 3:4 grid crop y=240..1680!)
+  const pillY = isTT ? 1295 : (isIG ? 1525 : 1665);
+  const pillH = isIG ? 90 : (isTT ? 94 : 98);
+  c.font = isIG ? '900 40px "Segoe UI", "Arial Black", sans-serif' : (isTT ? '900 42px "Segoe UI", "Arial Black", sans-serif' : '900 44px "Segoe UI", "Arial Black", sans-serif');
+  const pw = Math.min(880, c.measureText(spec.bottomPill.text).width + 86);
+  c.shadowColor = 'rgba(0,0,0,0.65)'; c.shadowBlur = 16; c.shadowOffsetY = 8;
+  c.fillStyle = spec.bottomPill.bg; c.strokeStyle = spec.bottomPill.border || '#FDE047'; c.lineWidth = 9;
+  c.beginPath(); c.roundRect(cw / 2 - pw / 2, pillY, pw, pillH, 26); c.fill(); c.stroke();
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+  c.fillStyle = spec.bottomPill.fg;
+  c.fillText(spec.bottomPill.text, cw / 2, pillY + pillH / 2 + 2, pw - 52);
+
+  // Restore WebGL stage size to 1080x1920!
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+  lastSceneKey = '';
+  return out.toDataURL('image/png');
+};
+
+window.__ENGINE_READY__ = true;
+</script>
+</body>
+</html>
