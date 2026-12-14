@@ -11,15 +11,15 @@
 ## 2. Elenco Fixo da Temporada 1
 - **Lucas (`intern`, `slick`):** Estagiário observador, calmo sob pressão, mestre em armar provas ao vivo sem nunca revelar o próprio poder.
 - **Ricardo (`suit`, `slick`):** Gerente arrogante que rouba crédito da equipe (antagonista do Ep. 01).
-- **Diretor Henrique (`investor`, `white_sides`, `mustache`, `glasses`):** O executivo aparentemente bondoso que promove Lucas — mas carrega um alerta vermelho misterioso na testa (`ESCONDE ALGO!`).
-- **Personagens de cada Andar:** A Chefe do RH (Andar 2), o Colega da Garagem, o Vendedor VIP, o Auditor Secreto, a Dona da Cobertura.
+- **Diretor Henrique (`investor`, `white_sides`, `mustache`, `glasses`):** O executivo aparentemente suspeito que promove Lucas — na verdade inocente, tentando proteger Lucas de uma armação interna.
+- **Patrícia (`clara_exec`, `bun`, `glasses`):** A fria Chefe do RH, responsável pelo desvio de R$ 2 milhões — e grande revelação do Ep. 02: ela **também tomou o choque na cafeteira** e enxerga mentiras na testa!
+- **Personagens de cada Andar:** o Colega da Garagem (Andar 3), o Vendedor VIP, o Auditor Secreto, a Dona da Cobertura.
 
 ---
 
 ## 3. Mapa Completo — Temporada 1 (8 Andares da Torre Ômega)
 1. **Ep. 01 — O Chefe Ladrão (`ANDAR 1 / 8`):** Lucas ganha o poder na cafeteira, vê na testa do gerente Ricardo que ele roubou seu projeto e o desmascara ao vivo com a senha da planilha — mas ao ser promovido vê um alerta vermelho na testa do próprio Diretor. *(Pronto!)*
-2. **Ep. 02A — A Chefe do RH (`ANDAR 2 / 8`):** A gerente promete aumento no papel, mas na testa brilha `CONTRATO FALSO`.
-3. **Ep. 02B — O Segredo do Diretor (`ANDAR 2 / 8`):** Lucas segue o Diretor Henrique até o cofre da agência e descobre que o alerta vermelho era sobre uma armação contra ele mesmo.
+2. **Ep. 02 (Opção B Vencedora) — O Segredo do Diretor (`ANDAR 2 / 8`):** Abre com enredo + recap do Ep. 01 + anúncio da escolha da galera (**Opção B: Segredo do Diretor!**). No cofre do 2º andar, Lucas descobre que Henrique não era o vilão — ele tentava protegê-lo de um desvio de R$ 2 milhões da Chefe do RH **Patrícia**. Eles fecham um pacto, mas Patrícia sai do elevador revelando que **também tomou o choque**! Votação pro Ep. 03: **A — Enfrentar a Patrícia** vs **B — Subir pro 3º Andar**. *(Pronto!)*
 4. **Ep. 03 — A Vaga da Garagem (`ANDAR 3 / 8`):** Um executivo jura que o carro de luxo é dele, mas na testa brilha `ALUGADO NO FIADO`.
 5. **Ep. 04 — O Café Envenenado (`ANDAR 4 / 8`):** Alguém sabota a apresentação da equipe; a copa inteira diz "não fui eu", mas só uma testa acende em vermelho.
 6. **Ep. 05 — A Proposta Milionária (`ANDAR 5 / 8`):** Um investidor tenta comprar a empresa, mas a testa denuncia `EMPRESA FANTASMA`.

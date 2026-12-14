@@ -182,3 +182,33 @@ Segue o perfil pra não perder o EP. 03 — episódio novo todo dia ✨
 🗳️ VOCÊS MANDAM NO EP. 03!
 A Maga de Gelo viu o rifle proibido explodir o Dragão Nv. 99! Agora restam 4 balas + 1 BALA DE FOGO 🔥 Comenta 🅰️ (Confiar na Lira) ou 🅱️ (Voltar pra Guilda) 👇🎯
 ```
+
+---
+
+## Mentira na Testa • EP. 02 (Opção B) — O Segredo do Diretor (`capa_instagram_22_mentira_ep02_segredo_diretor.png`)
+
+- **Nome do Episódio:** `Mentira na Testa | EP. 02 — O Segredo do Diretor 🔐⚡`
+- **Arquivo de Vídeo:** `output/video_22_mentira_ep02_segredo_diretor.mp4` (`57.21s` com vinheta narrada)
+- **Legenda Viral (copiar e colar):**
+
+```text
+Vocês escolheram a OPÇÃO B: seguir o Diretor até o cofre... e o PLOT TWIST no final arrepiou! 🔐😳
+
+🎬 MENTIRA NA TESTA • EP. 02 — O Segredo do Diretor (Andar 2 / 8)
+Lucas achou que o Diretor Henrique estava roubando a firma, mas a testa dele entregou tudo: ele estava tentando PROTEGER o Lucas de uma armação de R$ 2 milhões da Chefe do RH! Só que na hora que o elevador abriu... Patrícia revelou que TAMBÉM tomou o choque da cafeteira! ⚡🚨
+
+👇 VOCÊ DECIDE O EP. 03! Comenta agora:
+🅰️ Enfrentar a Patrícia ⚡
+🅱️ Subir pro 3º Andar 🏢
+
+📲 Manda pro seu amigo que ama plot twist no trabalho (ou que ia surtar se a chefe do RH tivesse o mesmo poder)!
+Segue o perfil pra não perder o EP. 03 — episódio novo todo dia ✨
+
+#reelsbrasil #animacao #serieanimada #plottwist #karma #trabalho #clt #estagiario #chefe #misterio #viral
+```
+
+- **Comentário Fixado (postar logo após publicar):**
+```text
+🗳️ VOCÊS MANDAM NO EP. 03!
+A Chefe do RH também vê mentiras na testa!! 😱⚡ Comenta 🅰️ (Enfrentar a Patrícia) ou 🅱️ (Subir pro 3º Andar) 👇🔐
+```

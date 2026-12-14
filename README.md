@@ -16,7 +16,7 @@ Repositório **exclusivo para criação e produção de séries animadas curtas*
 | Série | Temporada | Estilo | Episódios Prontos | Pasta |
 | :--- | :--- | :--- | :--- | :--- |
 | **Zeca, o ET na CLT** | Temp. 1 (10 eps / 10 peças da nave) | `chibi_round` | Ep. 01 — *O Boleto* + Ep. 02 Opção A (*A Fita Isolante*) & Opção B (*O Grupo da Família*) | `series/zeca_et_na_clt/` |
-| **Mentira na Testa** | Temp. 1 (8 eps / 8 andares da Torre Ômega) | `blocky` | Ep. 01 — *O Chefe Ladrão* (com votação `A/B`) | `series/mentira_na_testa/` |
+| **Mentira na Testa** | Temp. 1 (8 eps / 8 andares da Torre Ômega) | `blocky` | Ep. 01 — *O Chefe Ladrão* + Ep. 02 (Opção B) — *O Segredo do Diretor* (com votação `A/B`) | `series/mentira_na_testa/` |
 | **Atirador no RPG** | Temp. 1 (8 eps / 5 balas + drops) | `voxel_rpg` | Ep. 01 — *A Classe Proibida* + Ep. 02 (Opção B) — *O Dragão Carmesim* (com votação `A/B`) | `series/atirador_no_rpg/` |
 
 ---
@@ -49,7 +49,8 @@ seriebonecos/
 │   │   └── ep02b_o_grupo_da_familia.md           # Roteiro do Ep. 02 (Opção B — O Grupo da Família)
 │   ├── mentira_na_testa/
 │   │   ├── SERIE_BIBLIA.md                       # Bíblia da Temp. 1 (elenco + mapa dos 8 andares)
-│   │   └── ep01_o_chefe_ladrao.md                # Roteiro do Ep. 01 com votação interativa A/B
+│   │   ├── ep01_o_chefe_ladrao.md                # Roteiro do Ep. 01 com votação interativa A/B
+│   │   └── ep02_o_segredo_do_diretor.md          # Roteiro do Ep. 02 (Opção B — O Segredo do Diretor)
 │   └── atirador_no_rpg/
 │       ├── SERIE_BIBLIA.md                       # Bíblia da Temp. 1 (elenco + mapa de 8 eps / 5 balas)
 │       ├── ep01_a_classe_proibida.md             # Roteiro do Ep. 01 com votação interativa A/B

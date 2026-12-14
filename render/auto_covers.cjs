@@ -143,6 +143,11 @@ async function renderCoverFormat(page, cfg, mode) {
       c.save(); c.translate(W / 2, propY); c.scale(sc, sc); c.translate(-W / 2, -740);
       drawLieDetectorProp(c, 1.0, 0.2, 'hud');
       c.restore();
+    } else if (spec.prop === 'lie_vault') {
+      const sc = isTT ? 0.62 : 0.78;
+      c.save(); c.translate(W / 2, propY); c.scale(sc, sc); c.translate(-W / 2, -740);
+      drawLieDetectorProp(c, 1.0, 0.2, 'vault_cover');
+      c.restore();
     } else if (spec.propBig) {
       // Generic clean impact card for any future video without custom prop!
       const sc = isTT ? 0.80 : 0.96;

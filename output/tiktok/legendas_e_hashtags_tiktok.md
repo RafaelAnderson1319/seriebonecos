@@ -43,3 +43,10 @@ Pasta das capas (`1080×1440`, `3:4`): `output/tiktok/`
 - **Nome do Episódio:** `Atirador no RPG | EP. 02 — O Dragão Carmesim`
 - **Legenda breve:** Vocês escolheram a OPÇÃO B: caçar o Dragão Nv. 99! 🐉🔥 Escama blindada deu Dano 0%, então ele atirou DENTRO da boca do dragão e dropou uma **BALA DE FOGO** — mas a Maga de Gelo viu tudo! **VOCÊ ESCOLHE O EP. 03:** comenta **A** (Confiar na Lira) ou **B** (Voltar pra Guilda) 👇🎯
 - **Hashtags:** `#fyp #foryou #viral #rpg #fps #dragao #isekai #anime #animacao3d #serieanimada #games #fy`
+
+---
+
+## Mentira na Testa • Temp. 1, Ep. 02 (Opção B) — O Segredo do Diretor (`capa_tiktok_22_mentira_ep02_segredo_diretor.png`)
+- **Nome do Episódio:** `Mentira na Testa | EP. 02 — O Segredo do Diretor`
+- **Legenda breve:** Vocês escolheram a OPÇÃO B: o segredo no cofre do Diretor! 🔐😳 Ele NÃO era o vilão — a Chefe do RH desviou R$ 2 milhões... e quando o elevador abriu, ela soltou: *"eu também tomei aquele choque!"* ⚡ **VOCÊ ESCOLHE O EP. 03:** comenta **A** (Enfrentar a Patrícia) ou **B** (Subir pro 3º Andar) 👇🔥
+- **Hashtags:** `#fyp #foryou #viral #plottwist #karma #trabalho #clt #estagiario #animacao #serieanimada #misterio #fy`

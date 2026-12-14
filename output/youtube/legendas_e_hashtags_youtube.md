@@ -43,3 +43,10 @@ Pasta das capas (`1080×1920`, `9:16`): `output/youtube/`
 - **Título:** Vocês escolheram CAÇAR O DRAGÃO NV. 99 com 1 TIRO! 🐉🎯 (Atirador no RPG • Ep. 02)
 - **Legenda breve:** Opção B venceu! Rian subiu a Montanha de Cinzas contra o Dragão Carmesim Rank SS — escama blindada deu Dano 0%, então ele acertou o núcleo dentro da boca e ganhou uma BALA DE FOGO! Mas a Maga de Gelo viu tudo! **VOCÊ ESCOLHE O EP. 03:** comenta **A** (Confiar na Lira) ou **B** (Voltar pra Guilda)! 👇
 - **Hashtags:** `#shorts #rpg #fps #dragao #isekai #animacao3d #serieanimada #anime #games #plottwist #viral`
+
+---
+
+## Mentira na Testa • Temp. 1, Ep. 02 (Opção B) — O Segredo do Diretor (`capa_youtube_22_mentira_ep02_segredo_diretor.png`)
+- **Título:** Ele seguiu o DIRETOR até o COFRE e descobriu um PLOT TWIST! 🔐⚡ (Mentira na Testa • Ep. 02)
+- **Legenda breve:** Opção B venceu! Lucas achou que o Diretor Henrique estava roubando a firma, mas a testa vermelha revelou que ele estava tentando protegê-lo de um golpe de R$ 2 milhões da Chefe do RH — até Patrícia sair do elevador revelando que TAMBÉM tomou o choque! **VOCÊ ESCOLHE O EP. 03:** comenta **A** (Enfrentar a Patrícia) ou **B** (Subir pro 3º Andar)! 👇
+- **Hashtags:** `#shorts #animacao #serieanimada #plottwist #karma #trabalho #estagiario #chefe #clt #misterio #viral`

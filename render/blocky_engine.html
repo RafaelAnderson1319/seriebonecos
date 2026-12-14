@@ -1133,6 +1133,94 @@ function drawWatermarkPhotoProp(c, u, t, mode = 'unpaid') {
   c.restore();
 }
 
+function drawVaultRoom(c, t) {
+  // Dark Steel Executive Vault Room — Torre Ômega Andar 2!
+  const wall = c.createLinearGradient(0, 0, 0, 1280);
+  wall.addColorStop(0, '#0B1120');
+  wall.addColorStop(0.65, '#1E293B');
+  wall.addColorStop(1, '#0F172A');
+  c.fillStyle = wall; c.fillRect(0, 0, W, 1280);
+
+  // Subtle steel wall paneling lines
+  c.strokeStyle = 'rgba(148,163,184,0.16)'; c.lineWidth = 5;
+  for (let x = 120; x < W; x += 180) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 1280); c.stroke(); }
+
+  // Pulsing Red Vault Security Beacon at top center
+  const pulse = 0.45 + 0.35 * Math.sin(t * 7);
+  const redGlow = c.createRadialGradient(W / 2, 190, 12, W / 2, 190, 340);
+  redGlow.addColorStop(0, `rgba(239,68,68,${pulse.toFixed(2)})`);
+  redGlow.addColorStop(1, 'rgba(239,68,68,0)');
+  c.fillStyle = redGlow; c.fillRect(0, 0, W, 560);
+
+  // Giant Reinforced Circular Steel Safe Door in Center Background!
+  c.fillStyle = '#334155'; c.strokeStyle = INK; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(175, 420, 730, 840, 36); c.fill(); c.stroke();
+  c.fillStyle = '#475569';
+  c.beginPath(); c.arc(W / 2, 830, 265, 0, Math.PI * 2); c.fill(); c.stroke();
+  // Gold Vault Wheel Spokes!
+  c.strokeStyle = '#FACC15'; c.lineWidth = 18;
+  for (let a = 0; a < 4; a++) {
+    const ang = a * (Math.PI / 2) + 0.38;
+    c.beginPath();
+    c.moveTo(W / 2 + Math.cos(ang) * 44, 830 + Math.sin(ang) * 44);
+    c.lineTo(W / 2 + Math.cos(ang) * 195, 830 + Math.sin(ang) * 195);
+    c.stroke();
+  }
+  c.strokeStyle = '#FACC15'; c.lineWidth = 14;
+  c.beginPath(); c.arc(W / 2, 830, 195, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = '#1E293B'; c.strokeStyle = '#FACC15'; c.lineWidth = 8;
+  c.beginPath(); c.arc(W / 2, 830, 56, 0, Math.PI * 2); c.fill(); c.stroke();
+
+  // Digital Keypad on right of vault door
+  c.fillStyle = '#0F172A'; c.strokeStyle = '#38BDF8'; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(800, 710, 96, 150, 14); c.fill(); c.stroke();
+  c.fillStyle = '#4ADE80'; c.fillRect(816, 728, 64, 30);
+
+  // Dark Polished Vault Floor
+  c.fillStyle = '#1E2433'; c.fillRect(0, 1260, W, 660);
+  c.strokeStyle = INK; c.lineWidth = 8;
+  c.beginPath(); c.moveTo(0, 1260); c.lineTo(W, 1260); c.stroke();
+  c.fillStyle = '#FACC15'; c.fillRect(0, 1260, W, 14);
+}
+
+function drawVoteWinnerBanner(c, cfg, u, t) {
+  const sc = crvOvershoot(clamp(u * 3.4));
+  const pulse = 1 + Math.sin(t * 10) * 0.025;
+  c.save();
+  c.translate(W / 2, 345);
+  c.scale(sc, sc);
+
+  // Main Winner Card
+  c.shadowColor = 'rgba(0,0,0,0.62)'; c.shadowBlur = 22; c.shadowOffsetY = 10;
+  c.fillStyle = 'rgba(15,23,42,0.95)';
+  c.strokeStyle = '#FACC15'; c.lineWidth = 10;
+  c.beginPath(); c.roundRect(-430, -84, 860, 178, 30); c.fill(); c.stroke();
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+
+  // Top Green Ribbon Pill
+  c.fillStyle = '#16A34A'; c.strokeStyle = '#FDE047'; c.lineWidth = 7;
+  c.beginPath(); c.roundRect(-295, -122, 590, 62, 31); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 30px "Segoe UI", "Arial Black", sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(cfg.badge || 'RESULTADO DA VOTAÇÃO • EP. 01', 0, -90, 540);
+
+  // Left Choice Key Circle
+  c.save(); c.translate(-328, 12); c.scale(pulse, pulse);
+  c.fillStyle = cfg.keyBg || '#DC2626'; c.strokeStyle = '#FDE047'; c.lineWidth = 8;
+  c.beginPath(); c.arc(0, 0, 56, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 66px "Segoe UI", "Arial Black", sans-serif';
+  c.fillText(cfg.key || 'B', 0, 4);
+  c.restore();
+
+  // Subtitle + Huge Choice Title
+  c.textAlign = 'left';
+  c.fillStyle = '#FDE047'; c.font = '900 30px "Segoe UI", Arial, sans-serif';
+  c.fillText(cfg.subtitle || 'VOCÊS ESCOLHERAM:', -246, -24, 635);
+  c.fillStyle = '#FFFFFF'; c.font = '900 50px "Segoe UI", "Arial Black", sans-serif';
+  c.fillText(cfg.choice || 'SEGREDO DO DIRETOR!', -246, 36, 635);
+  c.restore();
+}
+
 function drawFlashbackBg(c, t) {
   const g = c.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#1E1B3A');
@@ -1888,6 +1976,98 @@ function drawLieDetectorProp(c, u, t, mode = 'hud') {
     c.fillText('PROVADO AO VIVO NA SALA!', 0, 152, 510);
     drawSparkle(c, -345, -180, 24, t, '#FDE047');
     drawSparkle(c, 345, 165, 24, t + 0.9, '#4ADE80');
+    c.restore();
+    return;
+  }
+
+  if (mode === 'vault_dossier') {
+    c.fillStyle = '#0F172A'; c.strokeStyle = '#EF4444'; c.lineWidth = 11;
+    c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 26); c.fill(); c.stroke();
+    c.fillStyle = '#DC2626';
+    c.beginPath(); c.roundRect(-bw / 2 + 10, -bh / 2 + 10, bw - 20, 78, [18, 18, 0, 0]); c.fill();
+    c.fillStyle = '#FFFFFF'; c.font = '900 38px "Consolas", monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('DOSSIÊ SECRETO • COFRE', 0, -bh / 2 + 49, bw - 60);
+
+    // Row 1: R$ 2M theft
+    c.fillStyle = '#450A0A'; c.strokeStyle = '#EF4444'; c.lineWidth = 5;
+    c.beginPath(); c.roundRect(-335, -90, 670, 82, 16); c.fill(); c.stroke();
+    c.fillStyle = '#FDE047'; c.font = '900 34px "Consolas", monospace'; c.textAlign = 'left';
+    c.fillText('DESVIO DO RH: R$ 2.000.000', -305, -48, 610);
+
+    // Row 2: Frame Director & fire Lucas
+    c.fillStyle = '#1E293B'; c.strokeStyle = '#FACC15'; c.lineWidth = 5;
+    c.beginPath(); c.roundRect(-335, 12, 670, 82, 16); c.fill(); c.stroke();
+    c.fillStyle = '#FCA5A5'; c.font = '900 32px "Consolas", monospace';
+    c.fillText('PLANO: CULPAR DIRETOR + DEMITIR LUCAS', -305, 54, 610);
+
+    const blink = Math.floor(t * 7) % 2 === 0;
+    c.fillStyle = blink ? '#DC2626' : '#991B1B'; c.strokeStyle = '#FDE047'; c.lineWidth = 6;
+    c.beginPath(); c.roundRect(-290, 118, 580, 68, 18); c.fill(); c.stroke();
+    c.fillStyle = '#FFFFFF'; c.font = '900 38px Arial'; c.textAlign = 'center';
+    c.fillText('ELE NÃO ERA O VILÃO!', 0, 153, 540);
+    drawSparkle(c, -345, -180, 24, t, '#FDE047');
+    c.restore();
+    return;
+  }
+
+  if (mode === 'pact_proof') {
+    c.fillStyle = '#052E16'; c.strokeStyle = '#4ADE80'; c.lineWidth = 11;
+    c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 26); c.fill(); c.stroke();
+    c.fillStyle = '#16A34A';
+    c.beginPath(); c.roundRect(-bw / 2 + 10, -bh / 2 + 10, bw - 20, 78, [18, 18, 0, 0]); c.fill();
+    c.fillStyle = '#FFFFFF'; c.font = '900 38px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('PROVA SALVA ✓ • PACTO FECHADO', 0, -bh / 2 + 49, bw - 60);
+
+    c.fillStyle = '#DCFCE7'; c.strokeStyle = '#16A34A'; c.lineWidth = 5;
+    c.beginPath(); c.roundRect(-335, -88, 670, 82, 16); c.fill(); c.stroke();
+    c.fillStyle = '#14532D'; c.font = '900 33px "Consolas", monospace'; c.textAlign = 'left';
+    c.fillText('DIRETOR HENRIQUE: INOCENTE ✓', -305, -46, 610);
+
+    c.fillStyle = '#FEE2E2'; c.strokeStyle = '#DC2626'; c.lineWidth = 5;
+    c.beginPath(); c.roundRect(-335, 14, 670, 82, 16); c.fill(); c.stroke();
+    c.fillStyle = '#991B1B'; c.font = '900 33px "Consolas", monospace';
+    c.fillText('TRAIDORA: PATRÍCIA (CHEFE DO RH)', -305, 56, 610);
+
+    c.fillStyle = '#0F172A'; c.strokeStyle = '#FACC15'; c.lineWidth = 6;
+    c.beginPath(); c.roundRect(-275, 118, 550, 66, 18); c.fill(); c.stroke();
+    c.fillStyle = '#4ADE80'; c.font = '900 38px Arial'; c.textAlign = 'center';
+    c.fillText('ALIANÇA SECRETA ATIVADA!', 0, 152, 510);
+    drawSparkle(c, -345, -180, 26, t, '#FDE047');
+    drawSparkle(c, 345, 165, 24, t + 0.9, '#4ADE80');
+    c.restore();
+    return;
+  }
+
+  if (mode === 'vault_cover') {
+    c.fillStyle = '#0B1220'; c.strokeStyle = '#FACC15'; c.lineWidth = 11;
+    c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 26); c.fill(); c.stroke();
+    c.fillStyle = '#DC2626';
+    c.beginPath(); c.roundRect(-bw / 2 + 10, -bh / 2 + 10, bw - 20, 82, [18, 18, 0, 0]); c.fill();
+    c.fillStyle = '#FFFFFF'; c.font = '900 40px "Consolas", monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('COFRE SECRETO • ANDAR 2', 0, -bh / 2 + 51, bw - 60);
+
+    // Metallic Vault Dial on left + Glowing Warning Text on right!
+    c.fillStyle = '#334155'; c.strokeStyle = '#CBD5E1'; c.lineWidth = 8;
+    c.beginPath(); c.arc(-205, 8, 86, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#FACC15'; c.strokeStyle = INK; c.lineWidth = 6;
+    c.beginPath(); c.arc(-205, 8, 28, 0, Math.PI * 2); c.fill(); c.stroke();
+    for (let a = 0; a < 4; a++) {
+      const ang = a * Math.PI / 2 + 0.4;
+      c.strokeStyle = '#FACC15'; c.lineWidth = 10;
+      c.beginPath(); c.moveTo(-205 + Math.cos(ang) * 26, 8 + Math.sin(ang) * 26); c.lineTo(-205 + Math.cos(ang) * 70, 8 + Math.sin(ang) * 70); c.stroke();
+    }
+    c.textAlign = 'left';
+    c.fillStyle = '#EF4444'; c.font = '900 46px "Segoe UI", Arial, sans-serif';
+    c.fillText('R$ 2 MILHÕES', -88, -28, 430);
+    c.fillStyle = '#FDE047'; c.font = '900 34px "Segoe UI", Arial, sans-serif';
+    c.fillText('QUEM É O TRAIDOR?!', -88, 30, 430);
+
+    c.fillStyle = '#EF4444'; c.strokeStyle = '#FDE047'; c.lineWidth = 7;
+    c.beginPath(); c.roundRect(-300, 108, 600, 76, 20); c.fill(); c.stroke();
+    c.fillStyle = '#FFFFFF'; c.font = '900 42px "Segoe UI", Arial, sans-serif'; c.textAlign = 'center';
+    c.fillText('TESTA VERMELHA • ALERTA!', 0, 148, 550);
+    drawSparkle(c, -345, -180, 26, t, '#FDE047');
+    drawSparkle(c, 345, 175, 24, t + 0.8, '#4ADE80');
     c.restore();
     return;
   }
@@ -3667,8 +3847,8 @@ function drawGoldPlaque(c, title, line1, line2, u, t) {
 // --- EXACT MILLISECOND WORD-BOUNDARY KARAOKE CAPTIONS (SUB-BLOCKY) ---
 function pickWordHighlightColor(word, isQuote) {
   if (/R\$|Pix|milh|mil|reais|centavo|gorjeta|leilão|escritura|multa|250|350|140|1\.200|800|180|50|500|42|20|15|12|35|400|9\.000|6\.000|3\.500|2\.400|2\.500|quilos|metro|bônus|promoção|três|4|2|0/i.test(word)) return '#4ADE80'; // Money/numbers green
-  if (/Bento|Marcos|Lúcia|Bruno|Gabriel|Ricardo|Lucas|Fábio|Osvaldo|Tiago|Clara|Cláudio|Pedro|Henrique|Marta|Neuza|Sérgio|Kauan|Antônio|Matheus|Rafael|Eduardo|Valdir|Rodrigo|Beatriz|Renato|Arnaldo|Peixoto|Igor|Daniel|Gustavo|Paulista|Recife|Goiânia|Salvador|Paralela|Marista|Faria|Lima|Curitiba|Belo|Horizonte|Campinas|Florianópolis|Porto|Alegre|Brasília|Lago|Sul|Galeão|Janeiro|Vitória|Praia|Canto|Fortaleza|Futuro|Bistrô|Ouro|Private|Prime|CREA|Diamante|Executiva|Comandante|14A|1A|Diretor|Ômega|RH/i.test(word)) return '#FBBF24'; // Names/places gold
-  if (/expuls|demit|demissão|proibid|interdit|guinch|barata|rasg|estrela|bloque|2012|fiado|congel|branco|atrasad|golpe|fundid|cancel|encerr|chinelo|fusível|marmita|roub|aluguel|aluga|poeira|bota|suja|retrovisor|fita|algemad|preso|extorsão|invadiu|mato|demolir|travou|escoltad|desrespeit|desembarque|humilh|hidroginástica|incêndio|apagou|calote|piscina|pendente|tremendo|chorando|mentira|mentiu|choque|falsa|falso|ladrão|errou|senha|alerta|vermelho|segredo/i.test(word)) return '#F472B6'; // Dramatic pink
+  if (/Bento|Marcos|Lúcia|Bruno|Gabriel|Ricardo|Lucas|Fábio|Osvaldo|Tiago|Clara|Cláudio|Pedro|Henrique|Marta|Neuza|Sérgio|Kauan|Antônio|Matheus|Rafael|Eduardo|Valdir|Rodrigo|Beatriz|Renato|Arnaldo|Peixoto|Igor|Daniel|Gustavo|Patrícia|Paulista|Recife|Goiânia|Salvador|Paralela|Marista|Faria|Lima|Curitiba|Belo|Horizonte|Campinas|Florianópolis|Porto|Alegre|Brasília|Lago|Sul|Galeão|Janeiro|Vitória|Praia|Canto|Fortaleza|Futuro|Bistrô|Ouro|Private|Prime|CREA|Diamante|Executiva|Comandante|14A|1A|Diretor|Ômega|RH|Cofre/i.test(word)) return '#FBBF24'; // Names/places gold
+  if (/expuls|demit|demissão|proibid|interdit|guinch|barata|rasg|estrela|bloque|2012|fiado|congel|branco|atrasad|golpe|fundid|cancel|encerr|chinelo|fusível|marmita|roub|aluguel|aluga|poeira|bota|suja|retrovisor|fita|algemad|preso|extorsão|invadiu|mato|demolir|travou|escoltad|desrespeit|desembarque|humilh|hidroginástica|incêndio|apagou|calote|piscina|pendente|tremendo|chorando|mentira|mentiu|choque|falsa|falso|ladrão|errou|senha|alerta|vermelho|segredo|vilão|vilã|armação|traidora|desviou|culpar|sumir/i.test(word)) return '#F472B6'; // Dramatic pink
   if (isQuote) return '#FDE047';
   return '#4ADE80'; // Default @doutornox active-word mint highlight!
 }
@@ -3755,6 +3935,7 @@ function renderSceneSpec(c, spec, u, t) {
   if (bg === 'street') drawCityStreet(c, t, spec.bgOpts || {});
   else if (bg === 'towerPan') drawCityStreet(c, t, { ...(spec.bgOpts || {}), panY: lerp(280, -240, crvSCurve(u)) });
   else if (bg === 'boardroom') drawBoardroom(c, t);
+  else if (bg === 'vault') drawVaultRoom(c, t);
   else if (bg === 'garage') drawGarage(c, t);
   else if (bg === 'lobby') drawLobby(c, t, spec.elevOpen ? crvWhipOut(u) : 0);
   else if (bg === 'kitchen') drawKitchenGross(c, t);
@@ -3839,6 +4020,7 @@ function renderSceneSpec(c, spec, u, t) {
   if (spec.reactorProp) drawReactorProp(c, u, t, spec.reactorProp.mode);
   if (spec.zapGroupProp) drawZapGroupProp(c, u, t, spec.zapGroupProp.mode);
   if (spec.lieDetectorProp) drawLieDetectorProp(c, u, t, spec.lieDetectorProp.mode);
+  if (spec.voteWinner) drawVoteWinnerBanner(c, spec.voteWinner, u, t);
   if (spec.shipProgressProp) drawShipProgressProp(c, u, t, spec.shipProgressProp.parts, spec.shipProgressProp.total, spec.shipProgressProp.item);
   if (spec.choiceCards) drawChoiceCards(c, spec.choiceCards, u, t);
   if (spec.fullOutroCta) drawFullOutroCta(c, spec.fullOutroCta, u, t);
