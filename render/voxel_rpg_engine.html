@@ -406,6 +406,15 @@ function buildVoxelWeapon(type) {
   } else if (type === 'fire_orb') {
     const orb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), new THREE.MeshStandardMaterial({ color: 0xF97316, emissive: 0xEA580C, emissiveIntensity: 2.2 }));
     orb.position.set(0, 0.10, 0.10); g.add(orb);
+  } else if (type === 'ice_staff') {
+    // Glowing Rank S Ice Mage Voxel Staff!
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.18, 0.07), new THREE.MeshStandardMaterial({ color: 0x1E3A8A, roughness: 0.4, metalness: 0.45 }));
+    shaft.position.set(0, 0.36, 0); g.add(shaft);
+    const ring = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.22), new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.3, metalness: 0.65 }));
+    ring.position.set(0, 0.94, 0); g.add(ring);
+    const crystal = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.30, 0.24), new THREE.MeshStandardMaterial({ color: 0x7DD3FC, emissive: 0x38BDF8, emissiveIntensity: 2.6, roughness: 0.18 }));
+    crystal.position.set(0, 1.12, 0); crystal.rotation.y = Math.PI / 4; g.add(crystal);
+    g.rotation.x = Math.PI * 0.42;
   }
   g.traverse(m => { if (m.isMesh) m.castShadow = true; });
   return g;
@@ -1110,6 +1119,51 @@ function getWorld(name) {
       g.add(em); embers.push(em);
     }
     g.userData.embers = embers;
+  } else if (name === 'voxel_forge') {
+    // Secret Underground Ancient Gunsmith / Player #01 Workshop beneath the Temple!
+    for (let x = -6; x <= 6; x++) {
+      for (let z = -10; z <= 6; z++) {
+        const isCenter = Math.abs(x) <= 1;
+        addVoxelBlock(g, isCenter ? 'marble' : ((x + z) % 2 === 0 ? 'obsidian' : 'stone_brick'), x, -0.5, z, 1, 1, 1, false);
+      }
+    }
+    // Vaulted Ancient Walls & Runic Columns
+    addVoxelBlock(g, 'obsidian', -6.5, 4.5, -2, 1.2, 10, 18, false);
+    addVoxelBlock(g, 'obsidian',  6.5, 4.5, -2, 1.2, 10, 18, false);
+    addVoxelBlock(g, 'stone_brick', 0, 4.5, -10.5, 14, 10, 1.2, false);
+    addVoxelBlock(g, 'obsidian', 0, 9.5, -2, 14, 1.2, 18, false);
+
+    const cyanMat = new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0EA5E9, emissiveIntensity: 2.4 });
+    const portalMat = new THREE.MeshBasicMaterial({ color: 0x818CF8, transparent: true, opacity: 0.65, side: THREE.DoubleSide });
+    const forgeLights = [];
+    for (const tz of [-7, -2, 3]) {
+      for (const side of [-1, 1]) {
+        const px = side * 4.5;
+        addVoxelBlock(g, 'stone_brick', px, 4.5, tz, 1.2, 9.2, 1.2, true);
+        // Glowing Cyan Mana Conduit Strips on Pillars!
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.4, 0.16), cyanMat);
+        strip.position.set(px - side * 0.62, 3.8, tz); g.add(strip);
+        if (tz === -2) {
+          const pl = new THREE.PointLight(0x38BDF8, 12.0, 16, 1.4);
+          pl.position.set(px - side * 0.9, 3.4, tz); g.add(pl); forgeLights.push(pl);
+        }
+      }
+    }
+    // Ancient Player #01 Ammo Forge Workbench (left-midground)
+    addVoxelBlock(g, 'obsidian', -2.6, 0.55, -2.8, 1.8, 1.1, 1.1, true);
+    addVoxelBlock(g, 'gold',     -2.6, 1.15, -2.8, 1.5, 0.14, 0.9, true);
+    const anvilGlow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), cyanMat);
+    anvilGlow.position.set(-2.6, 1.52, -2.8); g.add(anvilGlow);
+
+    // Shimmering Ancient Escape Portal Arch at back center (z = -8.6)!
+    addVoxelBlock(g, 'obsidian', -1.8, 2.3, -8.6, 0.7, 4.6, 0.9, true);
+    addVoxelBlock(g, 'obsidian',  1.8, 2.3, -8.6, 0.7, 4.6, 0.9, true);
+    addVoxelBlock(g, 'gold',      0.0, 4.7, -8.6, 4.4, 0.65, 1.0, true);
+    const portalCore = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 4.2), portalMat);
+    portalCore.position.set(0, 2.3, -8.6); g.add(portalCore);
+    const pLight = new THREE.PointLight(0x818CF8, 13.0, 15, 1.4);
+    pLight.position.set(0, 2.6, -7.8); g.add(pLight); forgeLights.push(pLight);
+    g.userData.torchLights = forgeLights;
   }
 
   WORLD_CACHE[name] = g;
@@ -1338,6 +1392,11 @@ function setupSceneObjects(spec, sceneIdx) {
     scene.fog = new THREE.FogExp2(0x2B0E0C, 0.030);
     hemiLight.color.setHex(0xFDBA74); hemiLight.groundColor.setHex(0x7C2D12); hemiLight.intensity = 1.05;
     sunLight.color.setHex(0xFFE6C8); sunLight.intensity = 1.50; sunLight.position.set(3, 12, 9);
+  } else if (wName === 'voxel_forge') {
+    scene.background = new THREE.Color(0x06101F);
+    scene.fog = new THREE.FogExp2(0x071428, 0.038);
+    hemiLight.color.setHex(0x7DD3FC); hemiLight.groundColor.setHex(0x1E1B4B); hemiLight.intensity = 0.95;
+    sunLight.color.setHex(0xE0F2FE); sunLight.intensity = 1.25; sunLight.position.set(2, 11, 8);
   } else {
     scene.background = new THREE.Color(0x74B9FF);
     scene.fog = new THREE.Fog(0x9ED2FF, 18, 52);

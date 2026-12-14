@@ -19,13 +19,16 @@ Estas regras se aplicam **automaticamente a toda série e todo episódio gerado 
      - **YouTube Shorts (`9:16` — `1080×1920`):** `output/youtube/capa_youtube_<slug>.png`
 
 5. **Legendas Virais para Instagram Reels (Obrigatório em Todo Episódio!) + TikTok/YouTube:**
-   - **Todo episódio gerado** deve incluir automaticamente uma **legenda otimizada para viralizar no Instagram Reels** (salva em `output/instagram/legendas_e_hashtags_instagram.md` e entregue pronta para copiar), seguindo os **5 gatilhos do algoritmo**:
-     1. **Linha 1 — Gancho antes do *"mais..."* (até ~90 caracteres):** frase de impacto, absurdo ou identificação imediata para segurar *watch time* e *rewatch*.
-     2. **Tag da Série + Episódio:** identificação clara para perfil multi-séries (ex.: `Zeca, o ET na CLT • EP. 01 — O Boleto`).
-     3. **Gatilho de Comentário (1 segundo):** votação `🅰️` vs `🅱️` ou pergunta direta respondível em 1 palavra/emoji.
-     4. **Gatilho de Compartilhamento no Direct (*Sends/Reach* — sinal nº 1 do Reels):** *"Manda pro seu amigo que..."* + convite para seguir e acompanhar as séries.
-     5. **Comentário Fixado + 8–12 Hashtags Virais:** comentário pronto para fixar logo após publicar + mix equilibrado de alcance, nicho de animação e tema do episódio.
-   - Manter também atualizados os arquivos de publicação em:
+   - **Todo episódio gerado** deve incluir automaticamente uma **legenda enxuta e direta para Instagram Reels** (salva em `output/instagram/legendas_e_hashtags_instagram.md` e entregue pronta para copiar), seguindo este **modelo padrão de 3 blocos** (sem tag `🎬` e sem CTA longo de compartilhar/seguir):
+     1. **Bloco 1 — Gancho + Resumo Direto:** Linha 1 com gancho de impacto/escolha vencedora (~90 caracteres) seguida imediatamente na linha abaixo pelo resumo tenso do episódio terminando no gancho final.
+     2. **Bloco 2 — Votação Interativa:**
+        ```text
+        👇 VOCÊ DECIDE O EP. XX! Comenta agora:
+        🅰️ Opção A
+        🅱️ Opção B
+        ```
+     3. **Bloco 3 — Exatamente 5 Hashtags Mais Virais (Limite Obrigatório!):** nunca passar de **5 hashtags** por post — sempre escolher as 5 mais virais e relevantes para o nicho do episódio (ex.: `#reelsbrasil #animacao3d #rpg #plottwist #viral` ou `#reelsbrasil #animacao #serieanimada #plottwist #viral`).
+   - Incluir também comentário fixado opcional e manter atualizados:
      - `output/instagram/legendas_e_hashtags_instagram.md`
      - `output/tiktok/legendas_e_hashtags_tiktok.md`
      - `output/youtube/legendas_e_hashtags_youtube.md`

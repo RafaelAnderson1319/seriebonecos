@@ -193,22 +193,67 @@ A Maga de Gelo viu o rifle proibido explodir o Dragão Nv. 99! Agora restam 4 ba
 
 ```text
 Vocês escolheram a OPÇÃO B: seguir o Diretor até o cofre... e o PLOT TWIST no final arrepiou! 🔐😳
-
-🎬 MENTIRA NA TESTA • EP. 02 — O Segredo do Diretor (Andar 2 / 8)
 Lucas achou que o Diretor Henrique estava roubando a firma, mas a testa dele entregou tudo: ele estava tentando PROTEGER o Lucas de uma armação de R$ 2 milhões da Chefe do RH! Só que na hora que o elevador abriu... Patrícia revelou que TAMBÉM tomou o choque da cafeteira! ⚡🚨
 
 👇 VOCÊ DECIDE O EP. 03! Comenta agora:
 🅰️ Enfrentar a Patrícia ⚡
 🅱️ Subir pro 3º Andar 🏢
 
-📲 Manda pro seu amigo que ama plot twist no trabalho (ou que ia surtar se a chefe do RH tivesse o mesmo poder)!
-Segue o perfil pra não perder o EP. 03 — episódio novo todo dia ✨
-
-#reelsbrasil #animacao #serieanimada #plottwist #karma #trabalho #clt #estagiario #chefe #misterio #viral
+#reelsbrasil #animacao #serieanimada #plottwist #viral
 ```
 
 - **Comentário Fixado (postar logo após publicar):**
 ```text
 🗳️ VOCÊS MANDAM NO EP. 03!
 A Chefe do RH também vê mentiras na testa!! 😱⚡ Comenta 🅰️ (Enfrentar a Patrícia) ou 🅱️ (Subir pro 3º Andar) 👇🔐
+```
+
+---
+
+## Atirador no RPG • EP. 03 (Opção A) — O Segredo da Maga (`capa_instagram_23_atirador_ep03_confiar_na_lira.png`)
+
+- **Nome do Episódio:** `Atirador no RPG | EP. 03 — O Segredo da Maga ❄️🎯`
+- **Arquivo de Vídeo:** `output/video_23_atirador_ep03_confiar_na_lira.mp4` (`51.22s` com vinheta narrada)
+- **Legenda Viral (copiar e colar):**
+
+```text
+Vocês escolheram a OPÇÃO A: confiar na Maga de Gelo... e ela revelou o segredo mais proibido da Guilda! ❄️😳
+Lira congelou o selo sob o templo e abriu uma oficina enterrada há mil anos: OUTRO ATIRADOR veio antes do Rian — e a Guilda apagou a forja de munição! Só que o Paladino Arthur rastreou a magia dela e cercou a saída... agora Rian tá com a BALA DE FOGO carregada no cano! 🔥🎯
+
+👇 VOCÊ DECIDE O EP. 04! Comenta agora:
+🅰️ Bala de Fogo no Arthur 🔥
+🅱️ Fugir pelo Portal 🌀
+
+#reelsbrasil #animacao3d #rpg #plottwist #viral
+```
+
+- **Comentário Fixado (postar logo após publicar):**
+```text
+🗳️ VOCÊS MANDAM NO EP. 04!
+Arthur cercou a oficina secreta e Rian carregou a BALA DE FOGO no cano! 🔥🎯 Comenta 🅰️ (Bala de Fogo no Arthur) ou 🅱️ (Fugir pelo Portal) 👇❄️
+```
+
+---
+
+## Atirador no RPG • EP. 04 (Opção A) — A Bala de Fogo (`capa_instagram_24_atirador_ep04_bala_de_fogo.png`)
+
+- **Nome do Episódio:** `Atirador no RPG | EP. 04 — A Bala de Fogo 🔥🎯`
+- **Arquivo de Vídeo:** `output/video_24_atirador_ep04_bala_de_fogo.mp4` (`50.70s` com vinheta narrada)
+- **Legenda Viral (copiar e colar):**
+
+```text
+Vocês escolheram a OPÇÃO A: usar a BALA DE FOGO no Paladino Arthur... e a espada Rank S derreteu na hora! 🔥😳
+Rian travou a mira FPS direto na espada sagrada e jogou o Arthur contra a parede, deixando a tropa inteira em choque! O disparo solar acordou a forja secreta de munição — mas o holograma acendeu um alerta: o Líder da Guilda está vindo pessoalmente! ⚡🎯
+
+👇 VOCÊ DECIDE O EP. 05! Comenta agora:
+🅰️ Forjar Bala de Gelo ❄️
+🅱️ Encarar o Líder ⚔️
+
+#reelsbrasil #animacao3d #rpg #plottwist #viral
+```
+
+- **Comentário Fixado (postar logo após publicar):**
+```text
+🗳️ VOCÊS MANDAM NO EP. 05!
+A Bala de Fogo derreteu a espada do Arthur e acordou a Forja de Mana — mas o Líder da Guilda está chegando! Comenta 🅰️ (Forjar Bala de Gelo) ou 🅱️ (Encarar o Líder) 👇🔥
 ```

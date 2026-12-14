@@ -229,12 +229,11 @@
       "tiktok": { "dir": "output/tiktok", "resolution": [1080, 1440], "aspect": "3:4", "pattern": "capa_tiktok_<slug>.png" }
     },
     "viral_instagram_caption_required": true,
+    "max_hashtags": 5,
     "viral_instagram_caption_formula": [
-      "1. Hook line <= 90 chars before '...mais' (curiosity/relatable shock)",
-      "2. Multi-series episode tag (Series Name • EP. XX)",
-      "3. 1-second comment trigger (A/B vote or 1-word debate CTA)",
-      "4. Direct-share trigger ('Manda pra aquele amigo que...') + follow CTA",
-      "5. Ready-to-pin first comment + 8-12 balanced viral hashtags"
+      "1. Hook line <= 90 chars + tight story summary immediately below (no episode tag line)",
+      "2. Interactive A/B vote block ('👇 VOCÊ DECIDE O EP. XX! Comenta agora:' + 🅰️ / 🅱️)",
+      "3. Exactly 5 most viral hashtags (strict max 5 — no extra CTA block)"
     ],
     "include_short_captions_and_viral_hashtags": true,
     "rules_doc": "PRODUCTION_RULES.md"

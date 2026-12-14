@@ -504,6 +504,520 @@ module.exports = {
           ]
         }
       ]
+    },
+    {
+      id: 'video_23_atirador_ep03_confiar_na_lira',
+      title: 'Atirador no RPG — Ep. 03 (Opção A): O Segredo da Maga',
+      charStyle: 'voxel_rpg',
+      epicStartBlock: 3,
+      cover: {
+        topBadge: { text: 'ATIRADOR NO RPG • EP. 03 (OPÇÃO A)', bg: '#38BDF8', fg: '#0F172A' },
+        line1: 'A MAGA REVELOU',
+        line2: 'O OUTRO ATIRADOR!',
+        line2Color: '#FDE047',
+        bottomPill: { text: 'OPÇÃO A VENCEU • EMBAIXO DO TEMPLO!', bg: '#2563EB', fg: '#FFFFFF', border: '#FDE047' },
+        scene3D: {
+          world: 'voxel_forge',
+          cam: { from: [0.0, 1.95, 6.25], to: [0.0, 1.95, 6.25], lookFrom: [0.0, 1.62, -0.5], lookTo: [0.0, 1.62, -0.5], fov: 50 },
+          chars: [
+            { ...RIAN_POWER, x: -0.98, z: 1.05, rotY: 0.34, pose: 'aim_rifle', scale: 1.08 },
+            { ...LIRA_ICE,   x: -0.02, z: 0.25, rotY: -0.08, pose: 'idle', expr: 'shock', weapon: 'ice_staff', scale: 1.04 }
+          ],
+          fireCrystal: { x: -0.50, y: 1.18, z: 1.55, scale: 0.48 },
+          status3D: {
+            x: 0.84, y: 1.54, z: 0.72, rotY: -0.24, w: 1.24, h: 1.58,
+            header: 'ARQUIVO #01',
+            rows: [
+              { label: 'CLASSE:', value: 'ATIRADOR FPS', color: '#38BDF8', glow: true },
+              { label: 'SEGREDO:', value: 'FORJA DE MANA', color: '#FACC15', glow: true }
+            ],
+            rankLabel: 'MUNIÇÃO', rank: '4+1', rankColor: '#F97316'
+          }
+        }
+      },
+      segments: [
+        {
+          block: 1, speaker: 'narrator', rate: 1.18, padAfter: 0.08,
+          text: 'No último episódio, explodi o Dragão nível noventa e nove e ganhei uma bala de fogo. Mas a Maga de Gelo viu tudo!',
+          subs: [
+            {
+              share: 0.52, text: 'Recap Ep. 02: Dragão Nv. 99 explodido + Bala de Fogo!', sfx: 'whoosh',
+              visual: {
+                world: 'voxel_volcano', epTag: 'RESUMO • EP. 02',
+                cam: { from: [0.0, 2.02, 5.45], to: [0.0, 1.95, 4.70], lookFrom: [0, 1.68, 0.2], lookTo: [0, 1.68, 0.2], fov: 50 },
+                chars: [{ ...RIAN_POWER, x: -0.82, z: 0.65, rotY: 0.38, pose: 'aim_rifle' }],
+                fireCrystal: { x: -0.05, y: 1.72, z: 1.05, scale: 0.62 },
+                status3D: {
+                  x: 0.78, y: 1.72, z: 0.35, rotY: -0.22, w: 1.30, h: 1.64,
+                  header: 'RESUMO EP. 02',
+                  rows: [
+                    { label: 'DRAGÃO:', value: 'ELIMINADO', color: '#22C55E', glow: true },
+                    { label: 'MUNIÇÃO:', value: '4 + 1 DE FOGO', color: '#F97316', glow: true }
+                  ],
+                  rankLabel: 'CLASSE', rank: 'SSS', rankColor: '#38BDF8'
+                }
+              }
+            },
+            {
+              share: 0.48, text: 'Mas a Maga de Gelo viu tudo!', sfx: 'slam',
+              visual: {
+                world: 'voxel_volcano', epTag: 'ATIRADOR NO RPG • EP. 03',
+                cam: { from: [0.80, 1.72, 2.10], to: [1.12, 1.70, 0.95], lookFrom: [1.38, 1.62, -1.25], lookTo: [1.38, 1.66, -1.25], fov: 44 },
+                chars: [{ ...LIRA_ICE, x: 1.38, z: -1.25, rotY: -0.20, pose: 'idle', expr: 'shock', weapon: 'ice_staff' }]
+              }
+            }
+          ]
+        },
+        {
+          block: 1, speaker: 'narrator', rate: 1.15, padAfter: 0.12,
+          text: 'E vocês escolheram a opção A: confiar na Lira!',
+          subs: [
+            {
+              share: 1.0, text: 'VOCÊS ESCOLHERAM: OPÇÃO A — CONFIAR NA LIRA!', sfx: 'tada',
+              visual: {
+                world: 'voxel_volcano', epTag: 'OPÇÃO A VENCEU!',
+                cam: { from: [0.0, 2.02, 4.90], to: [0.0, 1.92, 3.85], lookFrom: [0, 1.55, 0], lookTo: [0, 1.58, 0], fov: 50 },
+                chars: [
+                  { ...RIAN,     x: -0.78, fromZ: 0.85, toZ: 0.20, rotY: 0.42, pose: 'walk', expr: 'neutral', weapon: 'rifle' },
+                  { ...LIRA_ICE, x:  0.82, z: -0.10, rotY: -0.42, pose: 'idle', expr: 'neutral', weapon: 'ice_staff' }
+                ],
+                voteWinner: {
+                  badge: 'RESULTADO DA VOTAÇÃO • EP. 02',
+                  key: 'A',
+                  keyBg: '#2563EB',
+                  subtitle: 'VOCÊS ESCOLHERAM:',
+                  choice: 'CONFIAR NA LIRA!'
+                }
+              }
+            }
+          ]
+        },
+        {
+          block: 2, speaker: 'female', rate: 1.14, padAfter: 0.08,
+          text: 'Meu pai mentiu pra todo mundo! Você não é o primeiro com essa arma. Vem comigo!',
+          subs: [
+            {
+              share: 1.0, text: '“Você não é o primeiro com essa arma!”', sfx: 'chime',
+              visual: {
+                world: 'voxel_volcano', epTag: 'CONFISSÃO DA LIRA',
+                cam: { from: [0.35, 1.72, 1.95], to: [0.58, 1.70, 1.25], lookFrom: [0.78, 1.64, -0.20], lookTo: [0.78, 1.66, -0.20], fov: 40 },
+                chars: [
+                  { ...LIRA_ICE, x: 0.78, z: -0.20, rotY: -0.30, pose: 'point', expr: 'angry', weapon: 'ice_staff' },
+                  { ...RIAN,     x: -0.95, z: 0.45, rotY: 0.65, pose: 'idle', expr: 'shock', weapon: 'rifle' }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          block: 2, speaker: 'narrator', rate: 1.18, padAfter: 0.08,
+          text: 'Ela congelou um selo sob o templo e abriu uma oficina secreta, enterrada há mil anos.',
+          subs: [
+            {
+              share: 0.46, text: 'Ela congelou o selo sob o templo!', sfx: 'whoosh',
+              visual: {
+                world: 'voxel_plaza', epTag: 'SELO DO TEMPLO',
+                cam: { from: [-1.8, 2.0, 4.1], to: [-0.9, 1.85, 2.8], lookFrom: [0, 1.55, -1.0], lookTo: [0, 1.60, -1.0], shake: true, shakeAmp: 0.07 },
+                pillars: [{ color: '#38BDF8', x: 0, z: -1.0 }],
+                chars: [
+                  { ...LIRA_ICE, x: 0, z: -1.0, rotY: 0.10, pose: 'cast_up', expr: 'power_glow', weapon: 'ice_staff' },
+                  { ...RIAN,     x: -1.55, z: 0.65, rotY: 0.55, pose: 'idle', expr: 'shock', weapon: 'rifle' }
+                ]
+              }
+            },
+            {
+              share: 0.54, text: 'Uma oficina secreta enterrada há mil anos!', sfx: 'boom',
+              visual: {
+                world: 'voxel_forge', epTag: 'OFICINA SECRETA',
+                cam: { from: [0.9, 2.15, 4.6], to: [0.2, 1.85, 2.8], lookFrom: [0, 1.65, -3.5], lookTo: [0, 1.85, -5.0], fov: 50 },
+                chars: [
+                  { ...LIRA_ICE, x:  0.75, fromZ: 2.2, toZ: 0.4, rotY: Math.PI - 0.15, pose: 'walk', expr: 'neutral', weapon: 'ice_staff' },
+                  { ...RIAN,     x: -0.75, fromZ: 2.6, toZ: 0.8, rotY: Math.PI + 0.15, pose: 'walk', expr: 'shock', weapon: 'rifle' }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          block: 3, speaker: 'narrator', rate: 1.18, padAfter: 0.10,
+          text: 'Lá dentro, um painel antigo acendeu: outro Atirador veio antes de mim... e a Guilda escondeu a forja de munição!',
+          subs: [
+            {
+              share: 0.52, text: 'ARQUIVO #01: Outro Atirador veio antes!', sfx: 'lock_beep',
+              visual: {
+                world: 'voxel_forge', epTag: 'JOGADOR #01 • ARQUIVO',
+                cam: { from: [-0.45, 2.25, 4.35], to: [0.0, 2.05, 3.45], lookFrom: [0, 2.05, -0.6], lookTo: [0, 2.05, -0.6], fov: 48 },
+                chars: [{ ...RIAN_POWER, x: -1.25, z: 0.45, rotY: 0.52, pose: 'idle' }],
+                status3D: {
+                  x: 0.25, y: 2.05, z: -0.6, rotY: -0.10, w: 1.82, h: 2.22,
+                  header: 'ARQUIVO: JOGADOR #01',
+                  rows: [
+                    { label: 'CLASSE ORIGINAL:', value: 'ATIRADOR FPS', color: '#38BDF8', glow: true },
+                    { label: 'SEGREDO:', value: 'FORJA DE MANA', color: '#FACC15', glow: true }
+                  ],
+                  rankLabel: 'STATUS', rank: 'APAGADO', rankColor: '#EF4444'
+                }
+              }
+            },
+            {
+              share: 0.48, text: 'A Guilda escondeu a forja de munição!', sfx: 'tada',
+              visual: {
+                world: 'voxel_forge', epTag: 'A VERDADE REVELADA',
+                cam: { from: [0, 1.74, 1.65], to: [0, 1.72, 1.28], lookFrom: [0, 1.70, 0], lookTo: [0, 1.70, 0], fov: 40 },
+                chars: [{ ...RIAN_POWER, x: 0, z: 0, rotY: 0, pose: 'idle' }]
+              }
+            }
+          ]
+        },
+        {
+          block: 3, speaker: 'female', rate: 1.15, padAfter: 0.08,
+          text: 'Rian, cuidado! O Arthur rastreou minha magia até aqui!',
+          subs: [
+            {
+              share: 1.0, text: '“Rian, cuidado! O Arthur rastreou a gente!”', sfx: 'slam',
+              visual: {
+                world: 'voxel_forge', epTag: 'ALERTA DE INVASÃO!',
+                cam: { from: [0.95, 1.76, 2.35], to: [0.85, 1.72, 1.65], lookFrom: [0.65, 1.64, -0.45], lookTo: [0.65, 1.64, -0.45], fov: 42, shake: true, shakeAmp: 0.09 },
+                chars: [
+                  { ...LIRA_ICE, x: 0.65, z: -0.45, rotY: 0.20, pose: 'idle', expr: 'shock', weapon: 'ice_staff' },
+                  { ...RIAN_POWER, x: -0.85, z: 0.35, rotY: 0.45, pose: 'aim_rifle' }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          block: 4, speaker: 'boss', rate: 1.15, padAfter: 0.08,
+          text: 'Traidora! Entregue o lixo do nível E... ou vocês dois caem aqui!',
+          subs: [
+            {
+              share: 1.0, text: '“Traidora! Entregue ele ou os dois caem!”', sfx: 'boss_stomp',
+              visual: {
+                world: 'voxel_forge', epTag: 'EMBOSCADA • RANK S',
+                cam: { from: [-1.15, 1.70, 3.65], to: [-0.55, 1.78, 2.55], lookFrom: [0.15, 1.55, -0.65], lookTo: [0.15, 1.60, -0.65], shake: true, shakeAmp: 0.14 },
+                chars: [
+                  { ...ARTHUR,      x:  0.15, z: -0.65, rotY: -0.10, pose: 'sword_raise', expr: 'angry' },
+                  { ...GUILD2,      x: -1.25, z: -1.35, rotY:  0.22, pose: 'point', expr: 'smug' },
+                  { ...FIRE_FRIEND, x:  1.45, z: -1.30, rotY: -0.25, pose: 'cast_up', expr: 'angry', weapon: 'fire_orb' }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          block: 4, speaker: 'narrator', rate: 1.16, padAfter: 0.12,
+          text: 'Eles cercaram a saída. Ergui o rifle, olhos acesos... e carreguei a bala de fogo no cano.',
+          subs: [
+            {
+              share: 0.50, text: 'Eles cercaram a saída!', sfx: 'lock_beep',
+              visual: {
+                world: 'voxel_forge', epTag: 'MIRA TRAVADA • ARTHUR',
+                cam: { from: [0, 2.05, 2.15], to: [0, 1.95, 1.15], lookFrom: [0.15, 1.65, -0.65], lookTo: [0.15, 1.68, -0.65], fov: 42 },
+                chars: [
+                  { ...ARTHUR,      x:  0.15, z: -0.65, rotY: 0, pose: 'sword_raise', expr: 'angry' },
+                  { ...GUILD2,      x: -1.20, z: -1.25, rotY: 0.2, pose: 'idle', expr: 'smug' },
+                  { ...FIRE_FRIEND, x:  1.35, z: -1.25, rotY: -0.2, pose: 'cast_up', expr: 'angry', weapon: 'fire_orb' }
+                ],
+                fpsScope: {
+                  blocked: false,
+                  topWaitText: 'ALVO: PALADINO ARTHUR...',
+                  topLockText: 'BALA DE FOGO • PRONTA!',
+                  ammoText: 'MUNIÇÃO: 4 + 1 DE FOGO  •  SSS'
+                }
+              }
+            },
+            {
+              share: 0.50, text: 'BALA DE FOGO CARREGADA NO CANO!', sfx: 'boom',
+              visual: {
+                world: 'voxel_forge', epTag: 'BALA SOLAR • CARREGADA',
+                cam: { from: [0.0, 1.95, 4.35], to: [0.0, 1.85, 3.25], lookFrom: [-0.25, 1.65, 0.45], lookTo: [-0.25, 1.65, 0.45], fov: 46, shake: true, shakeAmp: 0.08 },
+                chars: [
+                  { ...RIAN_POWER, x: -0.68, z: 0.70, rotY: 0.25, pose: 'aim_rifle' },
+                  { ...LIRA_ICE,   x:  0.88, z: 0.20, rotY: -0.35, pose: 'cast_up', expr: 'shock', weapon: 'ice_staff' }
+                ],
+                fireCrystal: { x: 0.05, y: 1.72, z: 1.15, scale: 0.72 }
+              }
+            }
+          ]
+        },
+        {
+          block: 4, speaker: 'narrator', rate: 1.16, padAfter: 0.25,
+          text: 'Você escolhe o episódio quatro: comenta A, usar a bala de fogo no Arthur... ou B, fugir pelo portal!',
+          subs: [
+            {
+              share: 1.0, text: 'Comenta A ou B pro Ep. 04!', sfx: 'chime',
+              visual: {
+                world: 'voxel_forge', epTag: 'VOTE NO EP. 04',
+                cam: { from: [0, 2.08, 4.45], to: [0, 2.15, 3.85], lookFrom: [0, 1.62, -1.0], lookTo: [0, 1.68, -1.5] },
+                chars: [
+                  { ...RIAN_POWER, x: -0.62, z: 0.45, rotY: 0.24, pose: 'aim_rifle' },
+                  { ...LIRA_ICE,   x:  0.82, z: -0.25, rotY: -0.35, pose: 'cast_up', expr: 'shock', weapon: 'ice_staff' }
+                ],
+                fireCrystal: { x: 0.08, y: 1.68, z: 0.85, scale: 0.78 },
+                choiceCards: {
+                  title: 'VOCÊ ESCOLHE O EP. 04!',
+                  a: 'BALA DE FOGO NO ARTHUR',
+                  b: 'FUGIR PELO PORTAL'
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'video_24_atirador_ep04_bala_de_fogo',
+      title: 'Atirador no RPG — Ep. 04 (Opção A): A Bala de Fogo',
+      charStyle: 'voxel_rpg',
+      epicStartBlock: 2,
+      cover: {
+        topBadge: { text: 'ATIRADOR NO RPG • EP. 04 (OPÇÃO A)', bg: '#F97316', fg: '#0F172A' },
+        line1: 'A BALA DE FOGO',
+        line2: 'DERRETEU O PALADINO!',
+        line2Color: '#FDE047',
+        bottomPill: { text: 'OPÇÃO A VENCEU • ESPADA RANK S QUEBRADA!', bg: '#DC2626', fg: '#FFFFFF', border: '#FDE047' },
+        scene3D: {
+          world: 'voxel_forge',
+          cam: { from: [0.0, 1.95, 6.25], to: [0.0, 1.95, 6.25], lookFrom: [0.0, 1.62, -0.5], lookTo: [0.0, 1.62, -0.5], fov: 50 },
+          chars: [
+            { ...RIAN_POWER, x: -0.96, z: 1.05, rotY: 0.34, pose: 'aim_rifle', scale: 1.08 },
+            { ...ARTHUR,     x:  0.02, z: 0.15, rotY: -0.14, pose: 'idle', expr: 'shock', weapon: null, scale: 1.04 }
+          ],
+          fireCrystal: { x: -0.42, y: 1.24, z: 1.55, scale: 0.50 },
+          status3D: {
+            x: 0.86, y: 1.54, z: 0.72, rotY: -0.24, w: 1.24, h: 1.58,
+            header: 'DISPARO SOLAR',
+            rows: [
+              { label: 'ALVO:', value: 'ARTHUR RANK S', color: '#EF4444', glow: true },
+              { label: 'FORJA:', value: 'ATIVADA!', color: '#38BDF8', glow: true }
+            ],
+            rankLabel: 'DANO', rank: 'x999', rankColor: '#FACC15'
+          }
+        }
+      },
+      segments: [
+        {
+          block: 1, speaker: 'narrator', rate: 1.18, padAfter: 0.08,
+          text: 'No último episódio, descobrimos a oficina do primeiro Atirador... mas o Paladino Arthur cercou a saída!',
+          subs: [
+            {
+              share: 0.50, text: 'Recap Ep. 03: A oficina do primeiro Atirador!', sfx: 'whoosh',
+              visual: {
+                world: 'voxel_forge', epTag: 'RESUMO • EP. 03',
+                cam: { from: [-0.35, 2.15, 4.45], to: [0.0, 2.00, 3.65], lookFrom: [0, 1.85, -0.5], lookTo: [0, 1.85, -0.5], fov: 48 },
+                chars: [
+                  { ...RIAN_POWER, x: -1.15, z: 0.55, rotY: 0.45, pose: 'aim_rifle' },
+                  { ...LIRA_ICE,   x:  1.15, z: 0.35, rotY: -0.40, pose: 'idle', expr: 'shock', weapon: 'ice_staff' }
+                ],
+                status3D: {
+                  x: 0.0, y: 1.95, z: -0.65, rotY: 0, w: 1.45, h: 1.80,
+                  header: 'RESUMO EP. 03',
+                  rows: [
+                    { label: 'ARQUIVO:', value: 'JOGADOR #01', color: '#38BDF8', glow: true },
+                    { label: 'MUNIÇÃO:', value: '4 + 1 DE FOGO', color: '#F97316', glow: true }
+                  ],
+                  rankLabel: 'CLASSE', rank: 'SSS', rankColor: '#FACC15'
+                }
+              }
+            },
+            {
+              share: 0.50, text: 'Mas o Paladino Arthur cercou a saída!', sfx: 'boss_stomp',
+              visual: {
+                world: 'voxel_forge', epTag: 'ATIRADOR NO RPG • EP. 04',
+                cam: { from: [-0.95, 1.72, 3.45], to: [-0.45, 1.76, 2.45], lookFrom: [0.15, 1.58, -0.65], lookTo: [0.15, 1.62, -0.65], shake: true, shakeAmp: 0.12 },
+                chars: [
+                  { ...ARTHUR,      x:  0.15, z: -0.65, rotY: -0.10, pose: 'sword_raise', expr: 'angry' },
+                  { ...GUILD2,      x: -1.25, z: -1.30, rotY:  0.22, pose: 'point', expr: 'smug' },
+                  { ...FIRE_FRIEND, x:  1.40, z: -1.25, rotY: -0.25, pose: 'cast_up', expr: 'angry', weapon: 'fire_orb' }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          block: 1, speaker: 'narrator', rate: 1.15, padAfter: 0.12,
+          text: 'E vocês escolheram a opção A: usar a bala de fogo no Arthur!',
+          subs: [
+            {
+              share: 1.0, text: 'VOCÊS ESCOLHERAM: OPÇÃO A — BALA DE FOGO NO ARTHUR!', sfx: 'tada',
+              visual: {
+                world: 'voxel_forge', epTag: 'OPÇÃO A VENCEU!',
+                cam: { from: [0.0, 2.02, 4.95], to: [0.0, 1.92, 3.85], lookFrom: [0, 1.55, 0], lookTo: [0, 1.58, 0], fov: 50 },
+                chars: [
+                  { ...RIAN_POWER, x: -0.68, z: 0.45, rotY: 0.25, pose: 'aim_rifle' },
+                  { ...LIRA_ICE,   x:  0.88, z: -0.15, rotY: -0.35, pose: 'idle', expr: 'shock', weapon: 'ice_staff' }
+                ],
+                fireCrystal: { x: 0.08, y: 1.55, z: 0.95, scale: 0.68 },
+                voteWinner: {
+                  badge: 'RESULTADO DA VOTAÇÃO • EP. 03',
+                  key: 'A',
+                  keyBg: '#DC2626',
+                  subtitle: 'VOCÊS ESCOLHERAM:',
+                  choice: 'BALA DE FOGO NO ARTHUR!'
+                }
+              }
+            }
+          ]
+        },
+        {
+          block: 2, speaker: 'boss', rate: 1.14, padAfter: 0.08,
+          text: 'Uma faísca nível E? Minha espada sagrada corta qualquer magia!',
+          subs: [
+            {
+              share: 1.0, text: '“Minha espada sagrada corta qualquer magia!”', sfx: 'slam',
+              visual: {
+                world: 'voxel_forge', epTag: 'PALADINO RANK S',
+                cam: { from: [0.45, 1.72, 2.25], to: [0.15, 1.70, 1.45], lookFrom: [0.0, 1.62, -0.55], lookTo: [0.0, 1.64, -0.55], fov: 42, shake: true, shakeAmp: 0.08 },
+                pillars: [{ color: '#FACC15', x: 0.0, z: -0.55 }],
+                chars: [
+                  { ...ARTHUR, x: 0.0, z: -0.55, rotY: 0.0, pose: 'sword_raise', expr: 'smug' }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          block: 2, speaker: 'narrator', rate: 1.16, padAfter: 0.38,
+          text: 'Ele ergueu o escudo dourado... mas a mira FPS travou direto na espada dele. Disparei a bala de fogo!',
+          subs: [
+            {
+              share: 0.56, text: 'MIRA TRAVADA NA ESPADA • CRÍTICO SOLAR!', sfx: 'lock_beep',
+              visual: {
+                world: 'voxel_forge', epTag: 'MODO FPS • BALA SOLAR',
+                cam: { from: [0, 2.02, 2.10], to: [0, 1.92, 1.10], lookFrom: [0.0, 1.64, -0.55], lookTo: [0.0, 1.66, -0.55], fov: 42 },
+                chars: [
+                  { ...ARTHUR,      x:  0.0,  z: -0.55, rotY: 0.0, pose: 'sword_raise', expr: 'smug' },
+                  { ...GUILD2,      x: -1.30, z: -1.25, rotY: 0.2, pose: 'idle', expr: 'smug' },
+                  { ...FIRE_FRIEND, x:  1.35, z: -1.25, rotY: -0.2, pose: 'cast_up', expr: 'angry', weapon: 'fire_orb' }
+                ],
+                fpsScope: {
+                  blocked: false,
+                  topWaitText: 'TRAVANDO NA ESPADA SAGRADA...',
+                  topLockText: 'BALA SOLAR • CRÍTICO x999',
+                  ammoText: 'MUNIÇÃO: 1 DE FOGO  •  ATIRAR!'
+                }
+              }
+            },
+            {
+              share: 0.44, text: 'DISPAREI A BALA DE FOGO!', sfx: 'plasma_shot',
+              visual: {
+                world: 'voxel_forge', epTag: 'EXPLOSÃO SOLAR!',
+                cam: { from: [2.1, 2.20, 2.6], to: [2.6, 2.65, 3.6], lookFrom: [0, 1.95, -1.8], lookTo: [0, 1.85, -2.5], shake: true, shakeAt: 0.14, shakeAmp: 0.30 },
+                chars: [
+                  { ...RIAN_POWER, x: 0.0, z: 2.0, rotY: Math.PI, pose: 'aim_rifle' },
+                  { ...ARTHUR,     x: 0.0, fromZ: -1.2, toZ: -3.8, rotY: 0.0, pose: 'shock_hands', expr: 'shock', weapon: null }
+                ],
+                plasmaShot: { x: 0.05, y: 1.75, z: -0.8, pitch: 0.06, fireAt: 0.12, color: 0xF97316 },
+                flashAt: 0.15
+              }
+            }
+          ]
+        },
+        {
+          block: 3, speaker: 'narrator', rate: 1.18, padAfter: 0.08,
+          text: 'A explosão solar derreteu a espada Rank S e jogou o Arthur contra a parede! A tropa inteira travou em choque.',
+          subs: [
+            {
+              share: 0.54, text: 'Espada Rank S derretida — Arthur nocauteado!', sfx: 'boom',
+              visual: {
+                world: 'voxel_forge', epTag: 'ARTHUR DERROTADO!',
+                cam: { from: [-1.1, 1.85, 2.9], to: [-0.4, 1.70, 1.95], lookFrom: [0.0, 1.35, -1.2], lookTo: [0.0, 1.35, -1.2], shake: true, shakeAmp: 0.14 },
+                pillars: [{ color: '#F97316', x: 0.0, z: -1.2 }],
+                chars: [
+                  { ...ARTHUR,      x:  0.0,  z: -1.2, rotY: 0.15, pose: 'sad_down', expr: 'shock', weapon: null },
+                  { ...GUILD2,      x: -1.45, z: -0.6, rotY: 0.45, pose: 'shock_hands', expr: 'shock' },
+                  { ...FIRE_FRIEND, x:  1.45, z: -0.6, rotY: -0.45, pose: 'shock_hands', expr: 'shock' }
+                ]
+              }
+            },
+            {
+              share: 0.46, text: 'A tropa inteira travou em choque!', sfx: 'whoosh',
+              visual: {
+                world: 'voxel_forge', epTag: 'MUNIÇÃO: 4 / 6',
+                cam: { from: [0, 1.74, 1.65], to: [0, 1.72, 1.28], lookFrom: [0, 1.70, 0], lookTo: [0, 1.70, 0], fov: 40 },
+                chars: [{ ...RIAN_POWER, x: 0, z: 0, rotY: 0, pose: 'idle' }]
+              }
+            }
+          ]
+        },
+        {
+          block: 3, speaker: 'female', rate: 1.15, padAfter: 0.08,
+          text: 'Rian, olha a forja! O disparo solar ligou a máquina de munição do Jogador Um!',
+          subs: [
+            {
+              share: 1.0, text: '“O disparo solar ligou a forja de munição!”', sfx: 'chime',
+              visual: {
+                world: 'voxel_forge', epTag: 'FORJA DESPERTADA!',
+                cam: { from: [0.95, 1.80, 2.45], to: [0.55, 1.75, 1.70], lookFrom: [0.45, 1.62, -0.45], lookTo: [0.45, 1.62, -0.45], fov: 44 },
+                pillars: [{ color: '#38BDF8', x: -2.6, z: -2.8 }],
+                chars: [
+                  { ...LIRA_ICE,   x:  0.60, z: -0.45, rotY: -0.25, pose: 'point', expr: 'happy', weapon: 'ice_staff' },
+                  { ...RIAN_POWER, x: -0.85, z:  0.35, rotY:  0.40, pose: 'idle' }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          block: 4, speaker: 'narrator', rate: 1.18, padAfter: 0.10,
+          text: 'A forja antiga brilhou em azul... e um holograma acendeu: o pai da Lira, o Líder da Guilda, está vindo pessoalmente!',
+          subs: [
+            {
+              share: 0.54, text: 'FORJA ATIVADA! Receita: Bala de Gelo!', sfx: 'tada',
+              visual: {
+                world: 'voxel_forge', epTag: 'FORJA DE MANA • ATIVA',
+                cam: { from: [-0.35, 2.20, 4.35], to: [0.0, 2.02, 3.45], lookFrom: [0, 1.98, -0.55], lookTo: [0, 1.98, -0.55], fov: 48 },
+                pillars: [{ color: '#38BDF8', x: 0.0, z: -0.55 }],
+                chars: [
+                  { ...RIAN_POWER, x: -1.25, z: 0.45, rotY: 0.50, pose: 'idle' }
+                ],
+                status3D: {
+                  x: 0.25, y: 2.00, z: -0.55, rotY: -0.10, w: 1.82, h: 2.22,
+                  header: 'FORJA DE MUNIÇÃO',
+                  rows: [
+                    { label: 'NOVA RECEITA:', value: 'BALA DE GELO', color: '#38BDF8', glow: true },
+                    { label: 'ALERTA:', value: 'LÍDER RANK SS!', color: '#EF4444', glow: true }
+                  ],
+                  rankLabel: 'CHEGADA', rank: 'AGORA', rankColor: '#FACC15'
+                }
+              }
+            },
+            {
+              share: 0.46, text: 'O Líder da Guilda está vindo pessoalmente!', sfx: 'slam',
+              visual: {
+                world: 'voxel_forge', epTag: 'ALERTA • RANK SS',
+                cam: { from: [0.75, 1.76, 2.15], to: [0.65, 1.72, 1.45], lookFrom: [0.55, 1.64, -0.45], lookTo: [0.55, 1.64, -0.45], fov: 42, shake: true, shakeAmp: 0.09 },
+                chars: [
+                  { ...LIRA_ICE, x: 0.55, z: -0.45, rotY: -0.15, pose: 'idle', expr: 'shock', weapon: 'ice_staff' }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          block: 4, speaker: 'narrator', rate: 1.16, padAfter: 0.25,
+          text: 'Você escolhe o episódio cinco: comenta A, forjar uma bala de gelo com a Lira... ou B, encarar o Líder da Guilda!',
+          subs: [
+            {
+              share: 1.0, text: 'Comenta A ou B pro Ep. 05!', sfx: 'chime',
+              visual: {
+                world: 'voxel_forge', epTag: 'VOTE NO EP. 05',
+                cam: { from: [0, 2.08, 4.45], to: [0, 2.15, 3.85], lookFrom: [0, 1.62, -1.0], lookTo: [0, 1.68, -1.5] },
+                pillars: [{ color: '#38BDF8', x: 0.0, z: -3.2 }],
+                chars: [
+                  { ...RIAN_POWER, x: -0.62, z: 0.45, rotY: 0.24, pose: 'aim_rifle' },
+                  { ...LIRA_ICE,   x:  0.82, z: -0.25, rotY: -0.35, pose: 'idle', expr: 'shock', weapon: 'ice_staff' }
+                ],
+                choiceCards: {
+                  title: 'VOCÊ ESCOLHE O EP. 05!',
+                  a: 'FORJAR BALA DE GELO',
+                  b: 'ENCARAR O LÍDER'
+                }
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 };

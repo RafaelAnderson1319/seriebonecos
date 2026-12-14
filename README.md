@@ -17,7 +17,7 @@ Repositório **exclusivo para criação e produção de séries animadas curtas*
 | :--- | :--- | :--- | :--- | :--- |
 | **Zeca, o ET na CLT** | Temp. 1 (10 eps / 10 peças da nave) | `chibi_round` | Ep. 01 — *O Boleto* + Ep. 02 Opção A (*A Fita Isolante*) & Opção B (*O Grupo da Família*) | `series/zeca_et_na_clt/` |
 | **Mentira na Testa** | Temp. 1 (8 eps / 8 andares da Torre Ômega) | `blocky` | Ep. 01 — *O Chefe Ladrão* + Ep. 02 (Opção B) — *O Segredo do Diretor* (com votação `A/B`) | `series/mentira_na_testa/` |
-| **Atirador no RPG** | Temp. 1 (8 eps / 5 balas + drops) | `voxel_rpg` | Ep. 01 — *A Classe Proibida* + Ep. 02 (Opção B) — *O Dragão Carmesim* (com votação `A/B`) | `series/atirador_no_rpg/` |
+| **Atirador no RPG** | Temp. 1 (8 eps / 5 balas + drops) | `voxel_rpg` | Ep. 01 — *A Classe Proibida* + Ep. 02 (Opção B) — *O Dragão Carmesim* + Ep. 03 (Opção A) — *O Segredo da Maga* + Ep. 04 (Opção A) — *A Bala de Fogo* (com votação `A/B`) | `series/atirador_no_rpg/` |
 
 ---
 

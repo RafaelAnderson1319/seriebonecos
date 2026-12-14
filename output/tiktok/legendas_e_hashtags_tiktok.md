@@ -49,4 +49,18 @@ Pasta das capas (`1080×1440`, `3:4`): `output/tiktok/`
 ## Mentira na Testa • Temp. 1, Ep. 02 (Opção B) — O Segredo do Diretor (`capa_tiktok_22_mentira_ep02_segredo_diretor.png`)
 - **Nome do Episódio:** `Mentira na Testa | EP. 02 — O Segredo do Diretor`
 - **Legenda breve:** Vocês escolheram a OPÇÃO B: o segredo no cofre do Diretor! 🔐😳 Ele NÃO era o vilão — a Chefe do RH desviou R$ 2 milhões... e quando o elevador abriu, ela soltou: *"eu também tomei aquele choque!"* ⚡ **VOCÊ ESCOLHE O EP. 03:** comenta **A** (Enfrentar a Patrícia) ou **B** (Subir pro 3º Andar) 👇🔥
-- **Hashtags:** `#fyp #foryou #viral #plottwist #karma #trabalho #clt #estagiario #animacao #serieanimada #misterio #fy`
+- **Hashtags:** `#fyp #viral #animacao #plottwist #serieanimada`
+
+---
+
+## Atirador no RPG • Temp. 1, Ep. 03 (Opção A) — O Segredo da Maga (`capa_tiktok_23_atirador_ep03_confiar_na_lira.png`)
+- **Nome do Episódio:** `Atirador no RPG | EP. 03 — O Segredo da Maga`
+- **Legenda breve:** Vocês escolheram a OPÇÃO A: confiar na Lira! ❄️🎯 Ela abriu uma oficina secreta sob o templo revelando que **OUTRO ATIRADOR** veio antes do Rian — mas o Paladino Arthur cercou a saída! Rian carregou a **BALA DE FOGO** no cano! **VOCÊ ESCOLHE O EP. 04:** comenta **A** (Bala de Fogo no Arthur) ou **B** (Fugir pelo Portal) 👇🔥
+- **Hashtags:** `#fyp #viral #animacao3d #rpg #plottwist`
+
+---
+
+## Atirador no RPG • Temp. 1, Ep. 04 (Opção A) — A Bala de Fogo (`capa_tiktok_24_atirador_ep04_bala_de_fogo.png`)
+- **Nome do Episódio:** `Atirador no RPG | EP. 04 — A Bala de Fogo`
+- **Legenda breve:** Vocês escolheram a OPÇÃO A: BALA DE FOGO no Arthur! 🔥🎯 A explosão solar derreteu a espada Rank S e acordou a **Forja de Munição** — mas o Líder da Guilda está vindo pessoalmente! **VOCÊ ESCOLHE O EP. 05:** comenta **A** (Forjar Bala de Gelo) ou **B** (Encarar o Líder) 👇❄️
+- **Hashtags:** `#fyp #viral #animacao3d #rpg #plottwist`
